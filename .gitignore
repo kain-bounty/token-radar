@@ -1,0 +1,7 @@
+experiment*.mjs
+shots.mjs
+out/
+out2/
+node_modules/
+package.json
+package-lock.json
