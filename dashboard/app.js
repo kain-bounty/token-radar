@@ -192,19 +192,91 @@
   function horizonFor(row) {
     return state.horizonOverride !== null ? state.horizonOverride : (row.horizon_days || 84);
   }
+  // One canonical farm ledger, mirroring lib/model.ts farmLedger: every dollar
+  // and minute in a plan. Transactions: fund (5), deposit (1), one qualifying
+  // action a week, redeem (1). Fees: 0.1% in, 0.1% out. Time: read the listing
+  // and the TVL chart, fund, deposit, a weekly check, note the claim terms,
+  // redeem. The expected drop assumes a qualifying interaction locks in the
+  // modeled share whatever the horizon.
+  function farmLedger(implied, tvl, chains, ticket, horizonDays, dropShare, tbill) {
+    var weeks = Math.max(1, Math.round(horizonDays / 7));
+    var gasEach = gasPerTx(chains[0] || 'Ethereum');
+    var txCount = 7 + weeks;
+    var gas = txCount * gasEach;
+    var fees = 2 * 0.001 * ticket;
+    var gasAndFees = gas + fees;
+    var capital = ticket * tbill * (horizonDays / 365);
+    var hours = (90 + 10 * weeks) / 60;
+    var drop = dropShare * implied * (ticket / Math.max(1, tvl));
+    var net = drop - gasAndFees - capital;
+    var perHour = net / hours;
+    var verdict = perHour >= 25 ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
+    return { weeks: weeks, txCount: txCount, gasEach: gasEach, gas: gas, fees: fees, gasAndFees: gasAndFees, capital: capital, hours: hours, drop: drop, net: net, perHour: perHour, verdict: verdict, horizon: horizonDays };
+  }
+  function horizonForRow(odds) {
+    return Math.round(Math.min(84, Math.max(14, 84 * (1 - odds))));
+  }
+  // The verdict, with every parameter explicit, so a stress scenario can pass
+  // its own implied, TVL, ticket, horizon and drop share without touching
+  // the page's controls.
+  function verdictForParams(implied, tvl, chains, ticket, horizonDays, dropShare, tbill) {
+    return farmLedger(implied, tvl, chains, ticket, horizonDays, dropShare, tbill);
+  }
   function verdictFor(row) {
-    var gas = 8 * gasPerTx(row.chains[0] || 'Ethereum');
-    var fee = 0.001 * state.ticket;
-    var gasAndFees = gas + fee;
     var hz = horizonFor(row);
-    var capitalCharge = state.ticket * state.tbill * (hz / 365);
-    var expectedDrop = state.drop * row.implied_value_usd * (state.ticket / Math.max(1, row.tvl_usd));
-    var net = expectedDrop - gasAndFees - capitalCharge;
-    var weeks = Math.max(1, Math.round(hz / 7));
-    var hours = (15 + 20 + 10 * weeks + 20 + 10) / 60;
-    var netPerHour = net / hours;
-    var verdict = netPerHour >= 25 ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-    return { drop: expectedDrop, gasAndFees: gasAndFees, capital: capitalCharge, net: net, hours: hours, perHour: netPerHour, verdict: verdict, horizon: hz };
+    return verdictForParams(row.implied_value_usd, row.tvl_usd, row.chains, state.ticket, hz, state.drop, state.tbill);
+  }
+  function categoryAction(row, ticket) {
+    var n = row.name, c = row.category || '', chain = row.chains[0] || 'Ethereum', T = fmtInt(ticket);
+    switch (c) {
+      case 'Risk Curators':
+      case 'Onchain Capital Allocator':
+        return 'Deposit ' + T + ' into a ' + n + ' vault on ' + chain + ' and keep the shares';
+      case 'Dexs':
+        return 'Swap ' + T + ' of USDC for the pool token on ' + n + ' (' + chain + ') and add it to the pool';
+      case 'Lending':
+      case 'Collateral Markets':
+        return 'Supply ' + T + ' of USDC to ' + n + ' on ' + chain + ' and keep the position open';
+      case 'CDP':
+      case 'CDP Manager':
+        return 'Mint ' + T + ' of the protocol\'s stablecoin against USDC collateral on ' + n + ' (' + chain + ')';
+      case 'Yield Aggregator':
+      case 'Yield':
+        return 'Deposit ' + T + ' into the ' + n + ' vault on ' + chain;
+      case 'RWA':
+        return 'Buy ' + T + ' of the tokenised asset on ' + n + ' (' + chain + ')';
+      case 'Prediction Market':
+        return 'Place ' + T + ' across ' + n + ' markets on ' + chain + ' and hold the positions';
+      case 'Derivatives':
+        return 'Open a ' + T + ' position on ' + n + ' (' + chain + ')';
+      case 'Liquid Staking':
+        return 'Stake ' + T + ' of ETH with ' + n + ' on ' + chain + ' and hold the receipt token';
+      default:
+        return 'Use ' + n + ' on ' + chain + ' with ' + T + ' and keep the position';
+    }
+  }
+  // The farm plan, recomputed from the live controls, so the steps, the costs
+  // and the verdict below them always agree. Same text and numbers as the
+  // precomputed plan at the default controls.
+  function farmStepsLive(row) {
+    var hz = horizonFor(row);
+    var l = verdictForParams(row.implied_value_usd, row.tvl_usd, row.chains, state.ticket, hz, state.drop, state.tbill);
+    var chain = row.chains[0] || 'Ethereum';
+    var gas = l.gasEach, weeks = l.weeks;
+    var sharePct = ((state.ticket / Math.max(1, row.tvl_usd)) * 100).toFixed(4);
+    var tracked = Math.min(row.age_days == null ? hz : row.age_days, 365);
+    var agePct = Math.round((hz / Math.max(1, tracked)) * 100);
+    return [
+      { text: 'Day -1: Open the ' + row.name + ' listing on DefiLlama and read the peg, the redemption terms and the audit. If there is no way to redeem at net asset value, or no audit, do not start.', cost: 'no fee', time: '15 minutes' },
+      { text: 'Day 0: Read the 30-day TVL chart. If TVL is down 20% from its recent level, do not start.', cost: 'no fee', time: '10 minutes' },
+      { text: 'Day 0: Fund a fresh wallet on ' + chain + ' with ' + fmtInt(state.ticket) + ' of USDC and ' + fmtUsd(5 * gas) + ' of gas, withdrawn from an exchange in 5 transactions at ' + fmtUsd(gas) + ' each.', cost: fmtUsd(5 * gas) + ' of gas', time: '15 minutes' },
+      { text: 'Day 1: ' + categoryAction(row, state.ticket) + '.', cost: fmtUsd(gas + 0.001 * state.ticket) + ' of gas and fees', time: '20 minutes' },
+      { text: 'Weekly x' + weeks + ': Each week, check the price against the stated net asset value, the balance and any points on ' + row.name + '\'s app and its TVL (' + fmtUsd(row.tvl_usd) + ' today); do one qualifying action, such as a deposit, a borrow, a swap or a vote.', cost: fmtUsd(gas) + ' of gas a week', time: '10 minutes a week' },
+      { text: 'Any day: Leave early if TVL drops 30% below today, it is hit, or a token is on record; claim only from a link ' + row.name + ' publishes, never pay to claim. Exiting early reuses the redemption transaction already budgeted and stops the weekly checks and the capital charge at the exit day.', cost: 'no fee to check', time: 'no time' },
+      { text: 'Day 0, bookmark: Note how ' + row.name + ' says the drop is claimed and what a ' + fmtInt(state.ticket) + ' position earns; the claim pays only if the protocol confirms eligibility after exit. Claiming itself costs one more transaction (' + fmtUsd(gas) + ') if the drop pays; it is not in the budget above.', cost: 'no fee', time: '10 minutes' },
+      { text: 'Day ' + hz + ': Redeem at net asset value (queues take days) or sell under a 0.3% discount and send it back to the exchange. Budgeted at net asset value; selling at the 0.3% discount costs a further ' + fmtUsd(0.003 * state.ticket) + '. ' + hz + ' days is about ' + agePct + '% of the counted time (' + tracked + ' days tracked, a year at most).', cost: fmtUsd(gas + 0.001 * state.ticket) + ' of gas and fees', time: '20 minutes' },
+      { text: 'Budget: ' + fmtUsd(l.gasAndFees) + ' gas and fees (' + l.txCount + ' transactions) + ' + fmtUsd(l.capital) + ' capital charge (' + Math.round(state.tbill * 100) + '% a year) on ' + fmtInt(state.ticket) + ' for ' + hz + ' days, ' + l.hours.toFixed(1) + ' h of work, against an expected drop of ' + fmtUsd(l.drop) + ' (' + Math.round(state.drop * 100) + '% of ' + fmtUsd(row.implied_value_usd) + ' for a ' + sharePct + '% share of the pool). Net ' + (l.net >= 0 ? '+' : '') + fmtUsd(l.net) + ', ' + (l.perHour >= 0 ? '+' : '') + fmtUsd(l.perHour) + ' an hour. Verdict: ' + l.verdict + '.', cost: fmtUsd(l.gasAndFees + l.capital) + ' all-in', time: l.hours.toFixed(1) + ' hours' },
+    ];
   }
 
   // --------------------------------------------------------------- rendering
@@ -220,7 +292,7 @@
     var skipN = R.rows.length - farmN - margN;
     $('stats').innerHTML =
       statCard('Out-of-sample miss, walk-forward', '×' + V.walk_forward_median_fold.toFixed(2) + ' <small>vs ×' + V.flat_walk_forward_median_fold.toFixed(2) + ' flat</small>', 'leave-one-out ×' + V.loo_median_fold.toFixed(2) + '; older tokens price the newer') +
-      statCard('Is the printed range honest?', (V.coverage_p25_p75_loo * 100).toFixed(0) + '% · ' + (V.coverage_p10_p90_loo * 100).toFixed(0) + '%', 'of real caps inside P25–P75, P10–P90 (stated 50% · 80%)') +
+      statCard('Printed range coverage', (V.coverage_p25_p75_full * 100).toFixed(0) + '% · ' + (V.coverage_p10_p90_full * 100).toFixed(0) + '%', 'of traded caps inside P25–P75, P10–P90 (stated 50% · 80%), full fit; range set from leave-one-out residuals') +
       statCard('Token odds vs base rate, Brier', O.loo_brier.toFixed(3) + ' <small>vs ' + O.base_loo_brier.toFixed(3) + '</small>', 'walk-forward ' + O.walk_forward_brier.toFixed(3) + ' vs ' + O.base_walk_forward_brier.toFixed(3) + '; ' + Math.round(O.loo_called_right * 100) + '% called right') +
       statCard('Terms that survived both tests', V.terms_kept.length + ' of 5 · ' + O.terms_kept.length + ' of 6', 'value model · token odds; the rest are shown below') +
       statCard('Worth farming, this scenario', farmN + ' of ' + R.rows.length, margN + ' marginal · ' + skipN + ' skip · net beats a T-bill and $25 an hour') +
@@ -228,8 +300,15 @@
     $('formula').innerHTML = '<b>ImpliedValue()</b> = <code>launchValue() × launchOdds()</code>. ' +
       'Launch value: <code>$' + (Math.exp(V.intercept) / 1e6).toFixed(1) + 'M at $100M TVL × exp(' + V.slope_ln_tvl.toFixed(4) + ' · ln(TVL / $100M)' + (V.ensemble ? ' + ' + V.coef_growth.toFixed(4) + ' · growth' : '') + ')</code>, the average of the size-only fit and the size+growth fit, fitted on ' + V.n + ' tokens that trade' +
       (V.terms_kept.indexOf('category') >= 0 ? ' with a shrunk category effect' : '') + '. ' +
-      'Launch odds: of ' + O.n + ' dated peers in categories that can launch a token (bridges, exchanges and liquid staking are out by construction), the share like this one that record a token — age and its curve, size, growth and the category\u2019s token share. ' +
-      'Rank is what the launch is worth; the verdict is what a $5,000 ticket nets over a horizon that shortens as the launch odds rise. The size curve\u2019s slope is ' + V.slope_ln_tvl.toFixed(4) + ', so a big pool buys a thinner slice: the best farms are small.';
+      'Launch odds: of ' + O.n + ' dated peers in categories that can launch a token (bridges, exchanges and liquid staking are out by construction), the share like this one that already record a token on the snapshot day — age and its curve, size, growth and the category\u2019s token share. That is a snapshot-day tendency, not the chance a token launches in the next 24 months or inside the farm horizon. ' +
+      'Rank is what the launch is worth; the verdict is what a $5,000 ticket nets over a horizon that shortens as the launch odds rise. The expected drop assumes a qualifying interaction locks in the modeled share whatever the horizon: 14 days and 84 days are paid the same share. The size curve\u2019s slope is ' + V.slope_ln_tvl.toFixed(4) + ', so a big pool buys a thinner slice: the best farms are small.';
+    var groups = { watchlist: 0, 'off-list': 0, early: 0 };
+    R.rows.forEach(function (r) { if (groups[r.group] != null) groups[r.group]++; });
+    var top = R.rows[0];
+    $('coverline').innerHTML = '<b>Coverage:</b> official watchlist <b>' + groups.watchlist + ' / 40</b> · ' + groups['off-list'] + ' off-list + ' + groups.early + ' early · all ' + R.total_protocols + ' snapshot protocols in exactly one group. Worked example — #' + top.rank + ' ' + esc(top.name) + ': fitted ' + fmtUsd(top.fitted_value_usd) + ' × ' + Math.round(top.launch_odds * 100) + '% launch odds = <b>' + fmtUsd(top.implied_value_usd) + '</b> implied. Walk-forward miss ×' + V.walk_forward_median_fold.toFixed(2) + ' vs ×' + V.flat_walk_forward_median_fold.toFixed(2) + ' flat; leave-one-out ×' + V.loo_median_fold.toFixed(2) + ' vs ×' + V.flat_loo_median_fold.toFixed(2) + '.';
+    var fixed = { FARM: 0, MARGINAL: 0, SKIP: 0 };
+    R.rows.forEach(function (r) { fixed[verdictForParams(r.implied_value_usd, r.tvl_usd, r.chains, state.ticket, 84, state.drop, state.tbill).verdict]++; });
+    $('controlline').innerHTML = '<b>Control — v1 fixed 84-day horizon:</b> ' + fixed.FARM + ' FARM / ' + fixed.MARGINAL + ' MARGINAL / ' + fixed.SKIP + ' SKIP, against ' + farmN + ' / ' + margN + ' / ' + skipN + ' under the per-protocol horizon. The horizon rule, not the ledger, moves the count.';
   }
   var BAR_COLORS = ['#0f766e', '#65a30d', '#ca8a04', '#64748b', '#94a3b8', '#b45309', '#7c3aed', '#dc2626', '#0ea5e9'];
   function renderAccounting() {
@@ -264,19 +343,19 @@
     $('valn').textContent = V.n;
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
     $('valuefit').textContent = 'Fitted: base ' + V.intercept.toFixed(4) + ' ± ' + V.intercept_se.toFixed(4) + ', ln(TVL / $100M) ' + V.slope_ln_tvl.toFixed(4) + ' ± ' + V.slope_se.toFixed(4) + (V.ensemble ? ', 7-day growth ' + V.coef_growth.toFixed(4) + ' ± ' + (V.coef_growth_se || 0).toFixed(4) + ' (half the growth fit\u2019s coefficient: the fitted value is the average of the size-only fit and the size+growth fit)' : '') +
-      '. Fitted on ' + V.n + ' traded tokens with a listing date; ' + V.n_outliers_set_aside + ' extreme mcap/TVL ratios set aside, ' + V.n_no_date + ' without a date. Inside P25–P75: ' + Math.round(V.coverage_p25_p75_loo * 100) + '% leave-one-out.';
+      '. Fitted on ' + V.n + ' traded tokens with a listing date; ' + V.n_outliers_set_aside + ' extreme mcap/TVL ratios set aside, ' + V.n_no_date + ' without a date. Inside P25–P75: ' + Math.round(V.coverage_p25_p75_full * 100) + '% full fit.';
     $('oddsn').textContent = O.n;
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV');
     $('oddsfit').textContent = 'Fitted: logit base ' + O.intercept.toFixed(4) + ' ± ' + O.intercept_se.toFixed(4) +
       ', ln(1 + years listed) ' + O.coef_ln_age.toFixed(4) + ', ln(1 + years listed)^2 ' + (O.coef_ln_age2 || 0).toFixed(4) + ', ln(TVL / $100M) ' + O.coef_ln_tvl.toFixed(4) + ', 7-day growth ' + O.coef_growth.toFixed(4) + ', category token share ' + O.coef_cat_share.toFixed(4) +
-      '. The age curve matters: the odds are flat for a protocol\u2019s first year, then climb steeply. Reading it: a term that fails for value can still earn its place in the odds. The odds are the peers\u2019 record (' + Math.round(O.global_rate * 100) + '% of ' + O.n + ' record a token), not a forecast: no row here says a token will launch.';
+      '. The age curve matters: the odds are flat for a protocol\u2019s first year, then climb steeply. Reading it: a term that fails for value can still earn its place in the odds. The odds are the peers\u2019 record on the snapshot day (' + Math.round(O.global_rate * 100) + '% of ' + O.n + ' record a token), not a forecast: no row here says a token will launch.';
     // Range honesty table: the share of traded tokens whose real cap falls inside
     // the printed range.
-    var rt = '<tr><th>Share of real caps</th><th>Leave-one-out</th><th>Walk-forward</th></tr>';
-    rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_loo * 100) + '%</td><td class="num">' + Math.round(V.coverage_p25_p75_wf * 100) + '%</td></tr>';
-    rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_loo * 100) + '%</td><td class="num">' + Math.round(V.coverage_p10_p90_wf * 100) + '%</td></tr>';
+    var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Walk-forward</th></tr>';
+    rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + Math.round(V.coverage_p25_p75_wf * 100) + '%</td></tr>';
+    rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_full * 100) + '%</td><td class="num">' + Math.round(V.coverage_p10_p90_wf * 100) + '%</td></tr>';
     $('rangeladder').innerHTML = rt;
-    $('rangenote').textContent = 'Fitted range multipliers, from the leave-one-out residuals: P25–P75 ×' + V.range_p25.toFixed(2) + '–×' + V.range_p75.toFixed(2) + ', P10–P90 ×' + V.range_p10.toFixed(2) + '–×' + V.range_p90.toFixed(2) + '. The range is printed on every row; the model never claims a point value.';
+    $('rangenote').textContent = 'Fitted range multipliers, from the leave-one-out residuals: P25–P75 ×' + V.range_p25.toFixed(2) + '–×' + V.range_p75.toFixed(2) + ', P10–P90 ×' + V.range_p10.toFixed(2) + '–×' + V.range_p90.toFixed(2) + '. The range is printed on every row; the model never claims a point value. Coverage is measured on the same tokens the range was set from, so it checks calibration, not an independent test.';
     renderScatter();
   }
   function renderScatter() {
@@ -387,11 +466,66 @@
       tr.addEventListener('click', function () { state.sel = tr.getAttribute('data-slug'); renderTable(); renderDetail(); });
     });
   }
-  function splitStep(s) {
-    var head = s, cost = '', time = '';
-    var ci = s.indexOf(' Cost: ');
-    if (ci >= 0) { head = s.slice(0, ci); var rest = s.slice(ci + 7); var ti = rest.indexOf(' Time: '); if (ti >= 0) { cost = rest.slice(0, ti); time = rest.slice(ti + 7); } else cost = rest; }
-    return { head: head, cost: cost.replace(/\.$/, ''), time: time.replace(/\.$/, '') };
+  // The break-even line: how much of the modeled drop must actually pay out
+  // for this farm to be worth doing. A is the expected drop at the current
+  // controls, C is every cost, H is the hours, q is the share of the modeled
+  // drop that ends up in hand. q is a scenario, not a second odds: A already
+  // carries the launch odds, so q must not be multiplied by them again.
+  function breakEvenHtml(row, v) {
+    var A = v.drop, C = v.gasAndFees + v.capital, H = v.hours;
+    var conditional = state.drop * row.fitted_value_usd * (state.ticket / Math.max(1, row.tvl_usd));
+    var loss = 'If the protocol never qualifies you, you lose <b>' + fmtUsd(v.gasAndFees) + '</b> in gas and fees, plus <b>' + fmtUsd(v.capital) + '</b> of forgone T-bill interest (opportunity cost, not cash out of pocket).';
+    if (A <= 0) return '<p class="fitline">No modeled drop at these controls, so there is no break-even to compute. ' + loss + '</p><p class="fitline">The ' + Math.round(state.drop * 100) + '% drop share, pro-rata allocation by deposit, and eligibility after exit are not confirmed by the protocol; q is a scenario, not a second odds.</p>';
+    var qBE = C / A, qFARM = (C + 25 * H) / A;
+    var pct = function (q) { return '≈' + (q * 100).toFixed(2) + '%'; };
+    var msg;
+    if (qFARM <= 1) msg = 'Break-even if the drop pays out at least <b>' + pct(qBE) + '</b> of the modeled share; it clears $25/h at <b>' + pct(qFARM) + '</b>.';
+    else if (qBE <= 1) msg = 'Break-even if the drop pays out at least <b>' + pct(qBE) + '</b> of the modeled share; even the full modeled share does not clear $25/h.';
+    else msg = 'Break-even needs <b>' + pct(qBE) + '</b> of the modeled share, so even the full share does not cover the costs.';
+    msg += ' ' + loss;
+    msg += ' If it launches and you qualify, the modeled payout is ' + fmtUsd(conditional) + ' before launch odds; weighted by the ' + Math.round(row.launch_odds * 100) + '% odds it is ' + fmtUsd(A) + '.';
+    return '<p class="fitline">' + msg + '</p><p class="fitline">The ' + Math.round(state.drop * 100) + '% drop share, pro-rata allocation by deposit, and eligibility after exit are not confirmed by the protocol; q is a scenario, not a second odds.</p>';
+  }
+  function impliedFor(r) {
+    var fitted = valuePredict(r);
+    var odds = clamp(oddsPredict(r), 0.01, 0.99);
+    return Math.max(1, Math.round(fitted * odds));
+  }
+  // The same row under stress: the shocks are fixed, not picked to flip a
+  // verdict. Implied is recomputed from the refitted models for the TVL and
+  // growth rows, anchored to this row's printed implied so zero perturbation
+  // reproduces the row exactly; the ticket row only changes the farm
+  // economics; halving q halves the expected drop. A recomputed odds updates
+  // the default horizon; a manual horizon override is respected.
+  function sensitivityHtml(row) {
+    var baseImplied = impliedFor(row);
+    function scenario(label, pert, ticket, dropShare, forcedHorizon) {
+      var imp = row.implied_value_usd, tvl = row.tvl_usd, odds = row.launch_odds;
+      if (pert) {
+        imp = row.implied_value_usd * impliedFor(pert) / Math.max(1, baseImplied);
+        odds = clamp(oddsPredict(pert), 0.01, 0.99);
+        tvl = pert.tvl_usd;
+      }
+      var hz = forcedHorizon != null ? forcedHorizon : (state.horizonOverride !== null ? state.horizonOverride : horizonForRow(odds));
+      var l = verdictForParams(imp, tvl, row.chains, ticket == null ? state.ticket : ticket, hz, dropShare == null ? state.drop : dropShare, state.tbill);
+      var stateNote = (pert && pert.tvl_usd < row.tvl_usd) ? 'Pause entry — plan stops at −30% TVL' : '—';
+      return { label: label, implied: imp, horizon: hz, net: l.net, perHour: l.perHour, verdict: l.verdict, state: stateNote };
+    }
+    var altTicket = state.ticket === 25000 ? 1000 : 25000;
+    var sc = [
+      scenario('As-is', null, null, null),
+      scenario('Qualification share halved (q = 50%)', null, null, state.drop * 0.5),
+      scenario('TVL −30%', Object.assign({}, row, { tvl_usd: row.tvl_usd * 0.7 }), null, null),
+      scenario('7-day growth +20 pts', Object.assign({}, row, { change_7d: (row.change_7d == null ? 0 : row.change_7d) + 20 }), null, null),
+      scenario('Ticket ' + fmtInt(altTicket), null, altTicket, null),
+      scenario('Horizon fixed at 84 days', null, null, null, 84),
+    ];
+    var html = '<h3 id="senshead">What moves it — ' + esc(row.name) + ' under stress' + (state.tab !== 'all' ? ' (' + state.tab + ' filter)' : '') + '</h3><table class="mini"><tr><th>Scenario</th><th>Implied</th><th>Horizon</th><th>Net</th><th>Net / hour</th><th>Verdict</th><th>State</th></tr>';
+    sc.forEach(function (s) {
+      html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + (s.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(s.net)).slice(1) + '</td><td class="num">' + (s.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(s.perHour)).slice(1) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
+    });
+    html += '</table><p class="fitline">A lower TVL also raises the deposit\u2019s share of the pool, so the hourly rate can rise even as the implied value falls; the State column marks where the plan\u2019s exit rule overrides the theoretical verdict. The 84-day row is the fixed-horizon control: the same row, the same ticket, only the horizon changed.</p>';
+    return html;
   }
   function renderDetail() {
     var d = $('detail');
@@ -400,20 +534,22 @@
     var v = verdictFor(row);
     var breakdown = [
       ['Fitted market cap from TVL', fmtUsd(row.fitted_value_usd) + ' · log(mcap) = ' + V.intercept.toFixed(3) + ' + ' + V.slope_ln_tvl.toFixed(3) + ' ln(TVL/$100M)' + (V.ensemble ? ' + ' + V.coef_growth.toFixed(3) + ' growth' : '')],
-      ['Launch odds (age, size, growth, category share)', Math.round(row.launch_odds * 100) + '%'],
+      ['Launch odds — share of similar peers that record a token on the snapshot day', Math.round(row.launch_odds * 100) + '%'],
       ['Implied value = fitted × odds', '<b>' + fmtUsd(row.implied_value_usd) + '</b>'],
       ['Implied range, P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
     ];
-    var steps = row.farm_steps.map(splitStep).map(function (s, i) {
-      return '<li>' + esc(s.head) + (s.cost ? ' <b>Cost: ' + esc(s.cost) + '</b>' : '') + (s.time ? ' <b>Time: ' + esc(s.time) + '</b>' : '') + '</li>';
+    var steps = farmStepsLive(row).map(function (s) {
+      return '<li>' + esc(s.text) + (s.cost ? ' <b>Cost: ' + esc(s.cost) + '</b>' : '') + (s.time ? ' <b>Time: ' + esc(s.time) + '</b>' : '') + '</li>';
     }).join('');
     var live = '<p class="fitline">At the current controls (' + fmtInt(state.ticket) + ' ticket, ' + Math.round(state.drop * 100) + '% drop share, ' + v.horizon + ' days, ' + Math.round(state.tbill * 100) + '% T-bill): expected drop ' + fmtUsd(v.drop) + ' − gas and fees ' + fmtUsd(v.gasAndFees) + ' − capital charge ' + fmtUsd(v.capital) + ' = net <b>' + (v.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.net)).slice(1) + '</b>, ' + (v.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.perHour)).slice(1) + ' an hour over ' + v.hours.toFixed(1) + ' h of work. Verdict: <b>' + v.verdict + '</b>.</p>';
     d.innerHTML = '<button class="close" type="button" id="detailclose">Close</button>' +
       '<h2>#' + row.rank + ' ' + esc(row.name) + '</h2>' +
-      '<p class="meta">' + esc(row.slug) + ' · ' + esc(row.category || '') + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d / 100)) + ' · tracked ' + fmtAge(row.age_days) + ' · ' + (row.group === 'watchlist' ? 'on the watchlist' : row.group === 'off-list' ? 'off-list, above the floor' : 'early, below the floor') + '</p>' +
+      '<p class="meta">' + esc(row.slug) + ' · ' + esc(row.category || '') + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d / 100)) + ' · tracked ' + fmtAge(row.age_days) + ' · ' + (row.group === 'watchlist' ? 'on the watchlist' : row.group === 'off-list' ? 'off-list, above the floor' : 'early, below the floor') + (state.tab !== 'all' ? ' · ' + state.tab + ' filter' : '') + '</p>' +
+      breakEvenHtml(row, v) +
       '<h3>Model breakdown</h3><table class="mini"><tr><th>Step</th><th>Value</th></tr>' +
       breakdown.map(function (b) { return '<tr><td>' + b[0] + '</td><td class="num">' + b[1] + '</td></tr>'; }).join('') + '</table>' +
-      '<h3>Farm plan — what to do, what it costs, how long it takes</h3><ol class="plan">' + steps + '</ol>' + live;
+      '<h3>Farm plan — what to do, what it costs, how long it takes</h3><ol class="plan">' + steps + '</ol>' + live +
+      sensitivityHtml(row);
     d.hidden = false;
     $('detailclose').addEventListener('click', function () { state.sel = null; renderTable(); renderDetail(); });
     d.scrollIntoView({ block: 'nearest' });
@@ -442,6 +578,17 @@
     group('horizonctl', 'Horizon · per protocol unless set', [{ v: 28, t: '4 wk' }, { v: 56, t: '8 wk' }, { v: 84, t: '12 wk' }, { v: 182, t: '26 wk' }], state.horizonOverride, function (x) { state.horizonOverride = +x; });
     group('tbillctl', 'T-bill', [{ v: 0, t: '0%' }, { v: 0.04, t: '4%' }, { v: 0.08, t: '8%' }], state.tbill, function (x) { state.tbill = +x; });
   }
+  // The control buttons are built once; their pressed state must follow the
+  // live controls after every click, not only at build time.
+  function syncGroups() {
+    var current = { ticketctl: state.ticket, dropctl: state.drop, horizonctl: state.horizonOverride, tbillctl: state.tbill };
+    Object.keys(current).forEach(function (id) {
+      var cur = current[id];
+      $(id).querySelectorAll('button').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(cur !== null && String(cur) === b.getAttribute('data-v')));
+      });
+    });
+  }
   function download(name, text, type) {
     var blob = new Blob([text], { type: type });
     var a = document.createElement('a');
@@ -460,7 +607,30 @@
     download('token-radar-board.csv', head + '\n' + lines.join('\n') + '\n', 'text/csv');
   }
   function exportJSON() {
-    download('token-radar-board.json', JSON.stringify({ rows: sortedRows(filteredRows()) }, null, 2) + '\n', 'application/json');
+    // The export carries the LIVE board: the current controls, and every row
+    // re-priced at them (live horizon, live steps, live verdict, net and
+    // net/hour), in the same row fields as board.json. A static copy of the
+    // defaults would disagree with the page the moment a control moves.
+    function liveRow(r) {
+      var v = verdictFor(r);
+      var out = {};
+      Object.keys(r).forEach(function (k) { out[k] = r[k]; });
+      out.horizon_days = horizonFor(r);
+      out.farm_steps = farmStepsLive(r).map(function (s) { return s.text + ' Cost: ' + s.cost + '. Time: ' + s.time + '.'; });
+      out.verdict = v.verdict;
+      out.expected_drop_usd = +v.drop.toFixed(2);
+      out.gas_and_fees_usd = +v.gasAndFees.toFixed(2);
+      out.capital_charge_usd = +v.capital.toFixed(2);
+      out.net_usd = +v.net.toFixed(2);
+      out.net_per_hour_usd = +v.perHour.toFixed(2);
+      out.hours = +v.hours.toFixed(2);
+      return out;
+    }
+    var doc = {
+      controls: { ticket_usd: state.ticket, drop_share: state.drop, horizon_days_override: state.horizonOverride, tbill: state.tbill, model: R.model, as_of: R.as_of },
+      rows: sortedRows(filteredRows()).map(liveRow),
+    };
+    download('token-radar-board.json', JSON.stringify(doc, null, 2) + '\n', 'application/json');
   }
 
   // -------------------------------------------------------------------- boot
@@ -471,6 +641,7 @@
     renderTabs();
     renderTable();
     renderDetail();
+    syncGroups();
     $('foot').textContent = 'Model ' + R.model + ': log(market cap) fitted on the snapshot\u2019s traded tokens at run time; growth and age are bounded priors where the ladder did not keep them; launch odds are the dated peers\u2019 record. Full fit and validation above. Implied values are this entry\u2019s own claim, not a prediction that a token launches. Snapshot: DefiLlama, fetched ' + R.as_of + '.';
   }
   fillSelects();

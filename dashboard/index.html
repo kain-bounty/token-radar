@@ -19,6 +19,9 @@
 
   <section class="stats" id="stats" aria-label="Headline evidence"></section>
 
+  <p class="coverline" id="coverline"></p>
+  <p class="coverline" id="controlline"></p>
+
   <p class="formula" id="formula"></p>
 
   <section class="account" aria-label="Protocol accounting">
@@ -28,28 +31,7 @@
     <p class="checks" id="checks"></p>
   </section>
 
-  <section class="evidence" aria-label="Out-of-sample evidence">
-    <h2>Out-of-sample evidence</h2>
-    <p class="evnote" id="evnote"></p>
-    <div class="evgrid">
-      <div class="evcard">
-        <h3>Value if a token launches · typical miss, <span id="valn"></span> traded tokens</h3>
-        <table class="ladder" id="valueladder"></table>
-        <p class="fitline" id="valuefit"></p>
-      </div>
-      <div class="evcard">
-        <h3>Token odds · Brier score (share called right), <span id="oddsn"></span> peers</h3>
-        <table class="ladder" id="oddsladder"></table>
-        <p class="fitline" id="oddsfit"></p>
-      </div>
-      <div class="evcard">
-        <h3>Is the printed range honest?</h3>
-        <table class="ladder" id="rangeladder"></table>
-        <div id="scatter"></div>
-        <p class="fitline" id="rangenote"></p>
-      </div>
-    </div>
-  </section>
+  
 
   <section id="board" tabindex="-1" aria-label="The board">
     <div class="tabs" id="tabs" role="tablist"></div>
@@ -81,6 +63,29 @@
     </div>
     <div class="detail" id="detail" hidden></div>
     <p class="foot" id="foot"></p>
+  </section>
+
+  <section class="evidence" aria-label="Out-of-sample evidence">
+    <h2>Out-of-sample evidence</h2>
+    <p class="evnote" id="evnote"></p>
+    <div class="evgrid">
+      <div class="evcard">
+        <h3>Value if a token launches · typical miss, <span id="valn"></span> traded tokens</h3>
+        <table class="ladder" id="valueladder"></table>
+        <p class="fitline" id="valuefit"></p>
+      </div>
+      <div class="evcard">
+        <h3>Token odds · Brier score (share called right), <span id="oddsn"></span> peers</h3>
+        <table class="ladder" id="oddsladder"></table>
+        <p class="fitline" id="oddsfit"></p>
+      </div>
+      <div class="evcard">
+        <h3>Is the printed range honest?</h3>
+        <table class="ladder" id="rangeladder"></table>
+        <div id="scatter"></div>
+        <p class="fitline" id="rangenote"></p>
+      </div>
+    </div>
   </section>
 </main>
 <p id="nodata" hidden>No radar data.</p>

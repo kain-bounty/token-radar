@@ -39,7 +39,7 @@
 //
 //   FARM VERDICT (per ticket, defaults $5,000 / 10% drop / 4% T-bill):
 //   expected drop = drop share x implied value x (ticket / TVL) — the farmer's
-//   share of the counted dollar-days. Net = drop - gas and fees - capital charge.
+//   share of the pool. Net = drop - gas and fees - capital charge.
 //   FARM when net clears $25 an hour, MARGINAL when net is positive, SKIP otherwise.
 //   The horizon is per protocol, not fixed: 84 days at zero launch odds, down to
 //   14 at the top, because a protocol whose peers record a token soon is farmed
@@ -135,8 +135,8 @@ export interface ValueModel {
   range_p75: number;
   range_p10: number;
   range_p90: number;
-  coverage_p25_p75_loo: number;
-  coverage_p10_p90_loo: number;
+  coverage_p25_p75_full: number;
+  coverage_p10_p90_full: number;
   coverage_p25_p75_wf: number;
   coverage_p10_p90_wf: number;
 }
@@ -731,8 +731,8 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     range_p75: Math.exp(r75),
     range_p10: Math.exp(r10),
     range_p90: Math.exp(r90),
-    coverage_p25_p75_loo: cover(r25, r75, traded, predict),
-    coverage_p10_p90_loo: cover(r10, r90, traded, predict),
+    coverage_p25_p75_full: cover(r25, r75, traded, predict),
+    coverage_p10_p90_full: cover(r10, r90, traded, predict),
     coverage_p25_p75_wf: cover(r25, r75, wfTest, wfPred),
     coverage_p10_p90_wf: cover(r10, r90, wfTest, wfPred),
   };
@@ -1026,31 +1026,77 @@ export interface Verdict {
   verdict: 'FARM' | 'MARGINAL' | 'SKIP';
 }
 
-export function verdictFor(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): Verdict {
-  const gas = 8 * gasPerTx(chains[0] ?? 'Ethereum');
-  const fee = 0.001 * ticket;
-  const gasAndFees = gas + fee;
-  const capitalCharge = ticket * tbill * (horizonDays / 365);
-  const expectedDrop = dropShare * implied * (ticket / Math.max(1, tvl));
-  const net = expectedDrop - gasAndFees - capitalCharge;
-  const weeks = Math.max(1, Math.round(horizonDays / 7));
-  const hours = (15 + 20 + 10 * weeks + 20 + 10) / 60;
-  const netPerHour = net / hours;
-  const verdict: Verdict['verdict'] = netPerHour >= FARM_HOURLY_BAR ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-  return { expected_drop_usd: expectedDrop, gas_and_fees_usd: gasAndFees, capital_charge_usd: capitalCharge, net_usd: net, hours, net_per_hour_usd: netPerHour, verdict };
+/** One canonical farm ledger: every dollar and minute in a plan, shared by the
+ * verdict, the steps and the dashboard. A step's cost and time must sum to
+ * these totals; nothing is charged twice and nothing is left out.
+ *
+ * Transactions: fund the wallet (5), deposit (1), one qualifying action a
+ * week (weeks), redeem (1). Fees: 0.1% on the way in, 0.1% on the way out.
+ * Time: read the listing and the TVL chart first, fund, deposit, a weekly
+ * check, note the claim terms, redeem. The early-exit check costs no time.
+ * The expected drop assumes a qualifying interaction locks in the modeled
+ * share whatever the horizon: 14 days and 84 days are paid the same share.
+ * That is an assumption, not a measurement; the dashboard states it. */
+export interface FarmLedger {
+  weeks: number;
+  txCount: number;
+  gasUsd: number;
+  feesUsd: number;
+  gasAndFeesUsd: number;
+  capitalChargeUsd: number;
+  hours: number;
+  expectedDropUsd: number;
+  netUsd: number;
+  netPerHourUsd: number;
+  verdict: 'FARM' | 'MARGINAL' | 'SKIP';
 }
 
-/** The six farm steps for a protocol, as a dated timeline with exact costs. */
-function farmSteps(p: SnapshotProtocol, implied: number, v: Verdict, ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE): FarmStep[] {
+export function farmLedger(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): FarmLedger {
+  const weeks = Math.max(1, Math.round(horizonDays / 7));
+  const gasEach = gasPerTx(chains[0] ?? 'Ethereum');
+  const txCount = 7 + weeks;
+  const gasUsd = txCount * gasEach;
+  const feesUsd = 2 * 0.001 * ticket;
+  const gasAndFeesUsd = gasUsd + feesUsd;
+  const capitalChargeUsd = ticket * tbill * (horizonDays / 365);
+  const hours = (90 + 10 * weeks) / 60;
+  const expectedDropUsd = dropShare * implied * (ticket / Math.max(1, tvl));
+  const netUsd = expectedDropUsd - gasAndFeesUsd - capitalChargeUsd;
+  const netPerHourUsd = netUsd / hours;
+  const verdict: FarmLedger['verdict'] = netPerHourUsd >= FARM_HOURLY_BAR ? 'FARM' : netUsd > 0 ? 'MARGINAL' : 'SKIP';
+  return { weeks, txCount, gasUsd, feesUsd, gasAndFeesUsd, capitalChargeUsd, hours, expectedDropUsd, netUsd, netPerHourUsd, verdict };
+}
+
+export function verdictFor(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): Verdict {
+  const l = farmLedger(implied, tvl, chains, ticket, horizonDays, dropShare, tbill);
+  return { expected_drop_usd: l.expectedDropUsd, gas_and_fees_usd: l.gasAndFeesUsd, capital_charge_usd: l.capitalChargeUsd, net_usd: l.netUsd, hours: l.hours, net_per_hour_usd: l.netPerHourUsd, verdict: l.verdict };
+}
+
+/** The nine farm steps for a protocol, as a dated timeline with exact costs.
+ * Every step's cost and time comes from farmLedger, so the steps sum to the
+ * budget: gas is (7 + weeks) transactions, fees are 0.1% in and 0.1% out,
+ * time is 90 minutes plus 10 a week. The two diligence steps and the claim
+ * bookmark are work, so their minutes are in the total. */
+function farmSteps(p: SnapshotProtocol, implied: number, ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): FarmStep[] {
+  const l = farmLedger(implied, p.tvl_usd, p.chains, ticket, horizonDays, dropShare, tbill);
   const chain = p.chains[0] ?? 'Ethereum';
   const gas = gasPerTx(chain);
-  const gasTotal = 8 * gas;
-  const weeks = Math.max(1, Math.round(horizonDays / 7));
+  const weeks = l.weeks;
   const sharePct = ((ticket / Math.max(1, p.tvl_usd)) * 100).toFixed(4);
   const steps: FarmStep[] = [
     {
-      text: `Day 0: Fund a fresh wallet on ${chain} with ${fmtInt(ticket)} of USDC and ${fmtUsd(gasTotal)} of gas, withdrawn from an exchange (its only chain, ${fmtUsd(gas)} a transaction).`,
-      cost: `${fmtUsd(gasTotal)} of gas for the first transaction`,
+      text: `Day -1: Open the ${p.name} listing on DefiLlama and read the peg, the redemption terms and the audit. If there is no way to redeem at net asset value, or no audit, do not start.`,
+      cost: 'no fee',
+      time: '15 minutes',
+    },
+    {
+      text: `Day 0: Read the 30-day TVL chart. If TVL is down 20% from its recent level, do not start.`,
+      cost: 'no fee',
+      time: '10 minutes',
+    },
+    {
+      text: `Day 0: Fund a fresh wallet on ${chain} with ${fmtInt(ticket)} of USDC and ${fmtUsd(5 * gas)} of gas, withdrawn from an exchange in 5 transactions at ${fmtUsd(gas)} each.`,
+      cost: `${fmtUsd(5 * gas)} of gas`,
       time: '15 minutes',
     },
     {
@@ -1064,19 +1110,24 @@ function farmSteps(p: SnapshotProtocol, implied: number, v: Verdict, ticket = DE
       time: '10 minutes a week',
     },
     {
-      text: `Any day: Leave early if TVL drops 30% below today, it is hit, or a token is on record; claim only from a link ${p.name} publishes, never pay to claim.`,
+      text: `Any day: Leave early if TVL drops 30% below today, it is hit, or a token is on record; claim only from a link ${p.name} publishes, never pay to claim. Exiting early reuses the redemption transaction already budgeted and stops the weekly checks and the capital charge at the exit day.`,
       cost: 'no fee to check',
       time: 'no time',
     },
     {
-      text: `Day ${horizonDays}: Redeem at net asset value (queues take days) or sell under a 0.3% discount and send it back to the exchange. ${horizonDays} days is about ${Math.round((horizonDays / Math.max(1, Math.min(ageDays(p) ?? horizonDays, 365))) * 100)}% of the counted time (${Math.min(ageDays(p) ?? horizonDays, 365)} days tracked, a year at most).`,
+      text: `Day 0, bookmark: Note how ${p.name} says the drop is claimed and what a ${fmtInt(ticket)} position earns; the claim pays only if the protocol confirms eligibility after exit. Claiming itself costs one more transaction (${fmtUsd(gas)}) if the drop pays; it is not in the budget above.`,
+      cost: 'no fee',
+      time: '10 minutes',
+    },
+    {
+      text: `Day ${horizonDays}: Redeem at net asset value (queues take days) or sell under a 0.3% discount and send it back to the exchange. Budgeted at net asset value; selling at the 0.3% discount costs a further ${fmtUsd(0.003 * ticket)}. ${horizonDays} days is about ${Math.round((horizonDays / Math.max(1, Math.min(ageDays(p) ?? horizonDays, 365))) * 100)}% of the counted time (${Math.min(ageDays(p) ?? horizonDays, 365)} days tracked, a year at most).`,
       cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
       time: '20 minutes',
     },
     {
-      text: `Budget: ${fmtUsd(v.gas_and_fees_usd)} gas and fees + ${fmtUsd(v.capital_charge_usd)} capital charge (4% a year) on ${fmtInt(ticket)} for ${horizonDays} days, ${v.hours.toFixed(1)} h of work, against an expected drop of ${fmtUsd(v.expected_drop_usd)} (${Math.round(dropShare * 100)}% of ${fmtUsd(implied)} for ${sharePct}% of counted dollar-days). Net ${v.net_usd >= 0 ? '+' : ''}${fmtUsd(v.net_usd)}, ${v.net_per_hour_usd >= 0 ? '+' : ''}${fmtUsd(v.net_per_hour_usd)} an hour. Verdict: ${v.verdict}.`,
-      cost: `${fmtUsd(v.gas_and_fees_usd + v.capital_charge_usd)} all-in`,
-      time: `${v.hours.toFixed(1)} hours`,
+      text: `Budget: ${fmtUsd(l.gasAndFeesUsd)} gas and fees (${l.txCount} transactions) + ${fmtUsd(l.capitalChargeUsd)} capital charge (${Math.round(tbill * 100)}% a year) on ${fmtInt(ticket)} for ${horizonDays} days, ${l.hours.toFixed(1)} h of work, against an expected drop of ${fmtUsd(l.expectedDropUsd)} (${Math.round(dropShare * 100)}% of ${fmtUsd(implied)} for a ${sharePct}% share of the pool). Net ${l.netUsd >= 0 ? '+' : ''}${fmtUsd(l.netUsd)}, ${l.netPerHourUsd >= 0 ? '+' : ''}${fmtUsd(l.netPerHourUsd)} an hour. Verdict: ${l.verdict}.`,
+      cost: `${fmtUsd(l.gasAndFeesUsd + l.capitalChargeUsd)} all-in`,
+      time: `${l.hours.toFixed(1)} hours`,
     },
   ];
   return steps;
@@ -1135,8 +1186,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
     const launchOdds = clamp(oddsPredict(dr), 0.01, 0.99);
     const implied = Math.max(1, Math.round(fitted * launchOdds));
     const horizonDays = horizonForRow(launchOdds);
-    const v = verdictFor(implied, p.tvl_usd, p.chains, DEFAULT_TICKET, horizonDays);
-    const steps = farmSteps(p, implied, v, DEFAULT_TICKET, horizonDays);
+    const steps = farmSteps(p, implied, DEFAULT_TICKET, horizonDays);
     const group: BoardRow['group'] = wl.has(p.slug) ? 'watchlist' : p.tvl_usd >= snap.floor_usd ? 'off-list' : 'early';
     return {
       rank: 0,

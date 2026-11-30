@@ -23,6 +23,7 @@ h3 { font-size: 13px; margin: 0 0 8px; }
 .stat .v small { font-size: 15px; font-weight: 600; color: var(--muted); }
 .stat .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .formula { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin: 0 0 18px; }
+.coverline { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 16px; margin: 0 0 10px; font-size: 14px; }
 .formula code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
 .account { margin-bottom: 18px; }
 .bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
