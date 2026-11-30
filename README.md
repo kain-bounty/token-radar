@@ -23,8 +23,8 @@ Implied value = launch value × launch odds.
   50%); P10–P90 covers 80% / 79% (stated 80%).
 
 The board ranks 211 pre-token protocols (40/40 watchlist), total implied
-$961.1M. Farm verdicts: 30 FARM / 64 MARGINAL / 117 SKIP, each with a
-9-step plan, a budget line and a net/hour figure. The page refits both models
+$961.1M. Farm verdicts: 30 FARM / 64 MARGINAL / 117 SKIP, each with an
+eight-action plan, a budget line and a net/hour figure. The page refits both models
 in the browser, recomputes every row live, and exports the live board as CSV
 or JSON; a fixed 84-day horizon control is shown next to the per-protocol one.
 

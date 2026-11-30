@@ -20,7 +20,8 @@
     if (x >= 100) return '$' + x.toFixed(0);
     return '$' + x.toFixed(2);
   }
-  function signed(x) { return (x < 0 ? '−$' : '+$') + Math.abs(x).toFixed(2); }
+  function cash(x) { return (x < 0 ? '−$' : '$') + Math.abs(x).toFixed(2); }
+  function signed(x) { return (x < 0 ? '' : '+') + cash(x); }
   function percent(x) { return Number((x * 100).toFixed(1)) + '%'; }
   function fmtInt(x) { return '$' + Math.round(x).toLocaleString('en-US'); }
   function fmtAge(days) {
@@ -226,7 +227,6 @@
     var gas = l.gasEach, weeks = l.weeks;
     var sharePct = ((state.ticket / Math.max(1, row.tvl_usd)) * 100).toFixed(4);
     const {ticket, drop: dropShare, tbill} = state;
-    const cash = n => (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2);
     const cdp = ['CDP','CDP Manager'].includes(row.category);
     return [
       {
@@ -437,7 +437,7 @@
       var v = verdictFor(r);
       var g = r.change_7d == null ? '—' : '<span class="' + (r.change_7d >= 0 ? 'up' : 'down') + '">' + fmtPct(r.change_7d / 100) + '</span>';
       var badge = r.group === 'watchlist' ? '<span class="badge">watchlist</span>' : r.group === 'off-list' ? '<span class="badge off">off-list</span>' : '';
-      var plan = r.farm_steps.length + ' steps';
+      var plan = (r.farm_steps.length - 1) + ' actions + budget';
       return '<tr data-slug="' + esc(r.slug) + '"' + (state.sel === r.slug ? ' class="sel"' : '') + '>' +
         '<td class="num">' + r.rank + '</td>' +
         '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + '<span class="sub2">' + esc(r.category || '') + ' · ' + esc(r.chains.slice(0, 2).join(', ')) + (r.chains.length > 2 ? ' +' + (r.chains.length - 2) : '') + '</span></td>' +
@@ -447,7 +447,7 @@
         '<td class="num"><span class="oddsbar"><i style="width:' + Math.round(r.launch_odds * 100) + '%"></i></span>' + Math.round(r.launch_odds * 100) + '%</td>' +
         '<td class="num">' + fmtUsd(r.fitted_value_usd) + '</td>' +
         '<td class="num"><b>' + fmtUsd(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
-        '<td class="num"><span class="verdict ' + v.verdict + '">' + v.verdict + '</span><span class="sub2">' + (v.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.net)) + ' net · ' + (v.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.perHour)) + '/h</span></td>' +
+        '<td class="num"><span class="verdict ' + v.verdict + '">' + v.verdict + '</span><span class="sub2">' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h</span></td>' +
         '<td>' + plan + '</td></tr>';
     }).join('');
     $('rows').querySelectorAll('tr').forEach(function (tr) {
@@ -457,7 +457,7 @@
   function breakEvenHtml(row, v) {
     var A = v.drop, C = v.gasAndFees + v.capital, H = v.hours;
     var conditional = state.drop * row.fitted_value_usd * (state.ticket / Math.max(1, row.tvl_usd));
-    var loss = 'If the protocol never qualifies you, you lose <b>' + fmtUsd(v.gasAndFees) + '</b> in gas and fees, plus <b>' + fmtUsd(v.capital) + '</b> of forgone T-bill interest (opportunity cost, not cash out of pocket).';
+    var loss = 'If the protocol never qualifies you, you lose <b>' + cash(v.gasAndFees) + '</b> in gas and fees, plus <b>' + cash(v.capital) + '</b> of forgone T-bill interest (opportunity cost, not cash out of pocket).';
     if (A <= 0) return '<p class="fitline">No modeled drop at these controls, so there is no break-even to compute. ' + loss + '</p><p class="fitline">The ' + percent(state.drop) + ' drop share, pro-rata allocation by deposit, and eligibility after exit are not confirmed by the protocol; q is a scenario, not a second odds.</p>';
     var qBE = C / A, qFARM = (C + 25 * H) / A;
     var pct = function (q) { return '≈' + (q * 100).toFixed(2) + '%'; };
@@ -466,7 +466,7 @@
     else if (qBE <= 1) msg = 'Break-even if the drop pays out at least <b>' + pct(qBE) + '</b> of the modeled share; even the full modeled share does not clear $25/h.';
     else msg = 'Break-even needs <b>' + pct(qBE) + '</b> of the modeled share, so even the full share does not cover the costs.';
     msg += ' ' + loss;
-    msg += ' If it launches and you qualify, the modeled payout is ' + fmtUsd(conditional) + ' before launch odds; weighted by the ' + Math.round(row.launch_odds * 100) + '% odds it is ' + fmtUsd(A) + '.';
+    msg += ' If it launches and you qualify, the modeled payout is ' + cash(conditional) + ' before launch odds; weighted by the ' + Math.round(row.launch_odds * 100) + '% odds it is ' + cash(A) + '.';
     return '<p class="fitline">' + msg + '</p><p class="fitline">The ' + percent(state.drop) + ' drop share, pro-rata allocation by deposit, and eligibility after exit are not confirmed by the protocol; q is a scenario, not a second odds.</p>';
   }
   function impliedFor(r) {
@@ -499,7 +499,7 @@
     if (horizonFor(row) !== 84) sc.push(scenario('Horizon fixed at 84 days', null, null, null, 84));
     var html = '<h3 id="senshead">What moves it — ' + esc(row.name) + ' under stress' + (state.tab !== 'all' ? ' (' + state.tab + ' filter)' : '') + '</h3><table class="mini"><tr><th>Scenario</th><th>Implied</th><th>Horizon</th><th>Net</th><th>Net / hour</th><th>Verdict</th><th>State</th></tr>';
     sc.forEach(function (s) {
-      html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + (s.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(s.net)) + '</td><td class="num">' + (s.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(s.perHour)) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
+      html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
     html += '</table><p class="fitline">A lower TVL also raises the deposit\u2019s share of the pool, so the hourly rate can rise even as the implied value falls; the State column marks where the plan\u2019s exit rule overrides the theoretical verdict. The fixed-horizon control holds the ticket and payout share constant.</p>';
     return html;
@@ -519,7 +519,7 @@
       return '<li>' + esc(s.text) + (s.cost ? ' <b>Cost: ' + esc(s.cost) + '</b>' : '') + (s.time ? ' <b>Time: ' + esc(s.time) + '</b>' : '') + '</li>';
     }).join('');
     const peers = R.refit_traded.slice().sort((a,b) => Math.abs(Math.log(a.tvl/row.tvl_usd)) - Math.abs(Math.log(b.tvl/row.tvl_usd))).slice(0,3);
-    const ledger = [['Expected drop',fmtUsd(v.drop)],['Gas and fees',fmtUsd(v.gasAndFees)],['Capital cost',fmtUsd(v.capital)],['Net',signed(v.net)],['Net / hour',signed(v.perHour)+'/h']];
+    const ledger = [['Expected drop',cash(v.drop)],['Gas and fees',cash(v.gasAndFees)],['Capital cost',cash(v.capital)],['Net',signed(v.net)],['Net / hour',signed(v.perHour)+'/h']];
     d.innerHTML = '<button class="close" type="button" id="detailclose">Close</button><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2>' +
       '<p class="meta">' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · ' + percent(state.drop) + ' drop share · ' + percent(state.tbill) + ' T-bill</p>' +
       '<div class="ledger">' + ledger.map(([k,n]) => '<div>'+k+'<strong>'+n+'</strong></div>').join('') + '</div><div class="detailgrid"><section><h3>Valuation</h3><table class="mini">' +
@@ -577,7 +577,7 @@
       var v = verdictFor(r);
       return [r.rank, r.slug, '"' + r.name.replace(/"/g, '""') + '"', '"' + (r.category || '').replace(/"/g, '""') + '"', '"' + r.chains.join(';') + '"', r.tvl_usd, r.change_7d == null ? '' : r.change_7d, r.age_days == null ? '' : r.age_days, r.group, r.launch_odds.toFixed(4), r.fitted_value_usd, r.implied_value_usd, r.implied_p25_usd, r.implied_p75_usd, v.verdict, v.net.toFixed(2), v.perHour.toFixed(2)].join(',');
     });
-    download('token-radar-board.csv', head + '\n' + lines.join('\n') + '\n', 'text/csv');
+    download('token-radar-board.csv', [head, ...lines].join('\n') + '\n', 'text/csv');
   }
   function exportJSON() {
     function liveRow(r) {
@@ -623,6 +623,7 @@
     state.ticket = 5000; state.drop = 0.10; state.horizonOverride = null; state.tbill = 0.04; state.sel = null;
     $('q').value = ''; $('cat').value = ''; $('chain').value = ''; $('tier').value = ''; $('wl').checked = false;
     renderAll();
+    document.querySelector('.tablewrap').scrollTo(0, 0);
   });
   $('csv').addEventListener('click', exportCSV);
   $('json').addEventListener('click', exportJSON);

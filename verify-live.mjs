@@ -69,15 +69,30 @@ try {
     }
     const lofty = rows.find(r=>r.slug==='lofty');
     const shown = await page.locator('.ledger strong').allTextContents();
-    assert.equal(shown[3],'+$'+lofty.net_usd.toFixed(2)); assert.equal(shown[4],'+$'+lofty.net_per_hour_usd.toFixed(2)+'/h');
+    const cash = n => '$' + n.toFixed(2);
+    const netText = '+' + cash(lofty.net_usd), rateText = '+' + cash(lofty.net_per_hour_usd) + '/h';
+    assert.deepEqual(shown, [cash(lofty.expected_drop_usd), cash(lofty.gas_and_fees_usd), cash(lofty.capital_charge_usd), netText, rateText]);
+    const tableRow = page.locator('tr[data-slug="lofty"]');
+    assert.equal(await tableRow.locator('.verdict + .sub2').textContent(), netText + ' net · ' + rateText);
+    assert.equal(await page.locator('.plan li').count(), 8);
+    assert.equal(await tableRow.locator('td').last().textContent(), '8 actions + budget');
     if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
     if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% drop share')); }
     if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/30 \/ 64 \/ 117 · fixed 84 days 8 \/ 50 \/ 153/);
   }
   await page.locator('[data-key="name"]').press('Enter');
   assert.equal(await page.locator('th[aria-sort="ascending"] button').getAttribute('data-key'),'name');
+  const board = page.locator('.tablewrap');
+  await board.evaluate(el => { el.scrollTop = 3500; });
+  assert.equal(await board.evaluate(el => el.scrollTop), 3500);
   await page.click('#reset');
   assert.equal(await page.locator('th[aria-sort="descending"] button').getAttribute('data-key'),'implied');
+  assert.equal(await board.evaluate(el => el.scrollTop), 0);
+  assert.equal(await page.locator('#rows tr').first().getAttribute('data-slug'), 'usdd');
+  await page.fill('#q', 'no-matching-protocol');
+  assert.deepEqual(parseCSV(await download('csv')), []);
+  assert.deepEqual(JSON.parse(await download('json')).rows, []);
+  await page.fill('#q', '');
   await page.locator('tr[data-slug="lightning-network"] .nm').press('Enter');
   assert.match(await page.locator('#detail').innerText(),/listing date unavailable/);
   console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');

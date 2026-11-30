@@ -32,6 +32,10 @@ export function checkPlan(row, ticket, share, bill) {
   assert(steps[7].startsWith(`Day ${days}:`));
   const money = n => '$' + n.toFixed(2);
   for (const phrase of [`${money(l.gasAndFeesUsd)} gas and fees`, `${money(l.capitalChargeUsd)} capital charge`, `for ${days} days`, `${l.hours.toFixed(1)} h of work`, `(${Number((share*100).toFixed(1))}% of`, `Cost: ${money(l.gasAndFeesUsd+l.capitalChargeUsd)} all-in`, `Time: ${l.hours.toFixed(1)} hours`]) assert(steps[8].includes(phrase), phrase);
+  assert(steps[8].includes(`against an expected drop of ${money(l.expectedDropUsd)} (`), 'expected drop');
+  const signed = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
+  const decision = `Net ${signed(l.netUsd)}, ${signed(l.netPerHourUsd)} an hour. Verdict: ${l.verdict}.`;
+  assert(steps[8].includes(`). ${decision} Cost:`), decision);
   return l;
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
