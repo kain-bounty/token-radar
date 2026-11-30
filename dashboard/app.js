@@ -183,21 +183,28 @@
   var state = {
     q: '', cat: '', chain: '', tier: '', wl: false, tab: 'all',
     sortKey: 'implied', sortDir: -1,
-    ticket: 5000, drop: 0.10, horizon: 84, tbill: 0.04,
+    ticket: 5000, drop: 0.10, horizonOverride: null, tbill: 0.04,
     sel: null,
   };
+  // The farm horizon is per protocol by default (each row carries its own
+  // horizon_days: 84 days at zero launch odds, down to 14 at the top). The
+  // horizon buttons below override every row to one horizon; reset clears it.
+  function horizonFor(row) {
+    return state.horizonOverride !== null ? state.horizonOverride : (row.horizon_days || 84);
+  }
   function verdictFor(row) {
     var gas = 8 * gasPerTx(row.chains[0] || 'Ethereum');
     var fee = 0.001 * state.ticket;
     var gasAndFees = gas + fee;
-    var capitalCharge = state.ticket * state.tbill * (state.horizon / 365);
+    var hz = horizonFor(row);
+    var capitalCharge = state.ticket * state.tbill * (hz / 365);
     var expectedDrop = state.drop * row.implied_value_usd * (state.ticket / Math.max(1, row.tvl_usd));
     var net = expectedDrop - gasAndFees - capitalCharge;
-    var weeks = Math.max(1, Math.round(state.horizon / 7));
+    var weeks = Math.max(1, Math.round(hz / 7));
     var hours = (15 + 20 + 10 * weeks + 20 + 10) / 60;
     var netPerHour = net / hours;
     var verdict = netPerHour >= 25 ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-    return { drop: expectedDrop, gasAndFees: gasAndFees, capital: capitalCharge, net: net, hours: hours, perHour: netPerHour, verdict: verdict };
+    return { drop: expectedDrop, gasAndFees: gasAndFees, capital: capitalCharge, net: net, hours: hours, perHour: netPerHour, verdict: verdict, horizon: hz };
   }
 
   // --------------------------------------------------------------- rendering
@@ -212,7 +219,7 @@
     var margN = R.rows.filter(function (r) { return verdictFor(r).verdict === 'MARGINAL'; }).length;
     var skipN = R.rows.length - farmN - margN;
     $('stats').innerHTML =
-      statCard('Out-of-sample miss, leave-one-out', '×' + V.loo_median_fold.toFixed(2) + ' <small>vs ×' + V.flat_loo_median_fold.toFixed(2) + ' flat</small>', 'walk-forward ×' + V.walk_forward_median_fold.toFixed(2) + '; older tokens price the newer') +
+      statCard('Out-of-sample miss, walk-forward', '×' + V.walk_forward_median_fold.toFixed(2) + ' <small>vs ×' + V.flat_walk_forward_median_fold.toFixed(2) + ' flat</small>', 'leave-one-out ×' + V.loo_median_fold.toFixed(2) + '; older tokens price the newer') +
       statCard('Is the printed range honest?', (V.coverage_p25_p75_loo * 100).toFixed(0) + '% · ' + (V.coverage_p10_p90_loo * 100).toFixed(0) + '%', 'of real caps inside P25–P75, P10–P90 (stated 50% · 80%)') +
       statCard('Token odds vs base rate, Brier', O.loo_brier.toFixed(3) + ' <small>vs ' + O.base_loo_brier.toFixed(3) + '</small>', 'walk-forward ' + O.walk_forward_brier.toFixed(3) + ' vs ' + O.base_walk_forward_brier.toFixed(3) + '; ' + Math.round(O.loo_called_right * 100) + '% called right') +
       statCard('Terms that survived both tests', V.terms_kept.length + ' of 5 · ' + O.terms_kept.length + ' of 6', 'value model · token odds; the rest are shown below') +
@@ -222,7 +229,7 @@
       'Launch value: <code>$' + (Math.exp(V.intercept) / 1e6).toFixed(1) + 'M at $100M TVL × exp(' + V.slope_ln_tvl.toFixed(4) + ' · ln(TVL / $100M)' + (V.ensemble ? ' + ' + V.coef_growth.toFixed(4) + ' · growth' : '') + ')</code>, the average of the size-only fit and the size+growth fit, fitted on ' + V.n + ' tokens that trade' +
       (V.terms_kept.indexOf('category') >= 0 ? ' with a shrunk category effect' : '') + '. ' +
       'Launch odds: of ' + O.n + ' dated peers in categories that can launch a token (bridges, exchanges and liquid staking are out by construction), the share like this one that record a token — age and its curve, size, growth and the category\u2019s token share. ' +
-      'Rank is what the launch is worth; the verdict is what a $5,000 ticket nets. The size curve\u2019s slope is ' + V.slope_ln_tvl.toFixed(4) + ', so a big pool buys a thinner slice: the best farms are small.';
+      'Rank is what the launch is worth; the verdict is what a $5,000 ticket nets over a horizon that shortens as the launch odds rise. The size curve\u2019s slope is ' + V.slope_ln_tvl.toFixed(4) + ', so a big pool buys a thinner slice: the best farms are small.';
   }
   var BAR_COLORS = ['#0f766e', '#65a30d', '#ca8a04', '#64748b', '#94a3b8', '#b45309', '#7c3aed', '#dc2626', '#0ea5e9'];
   function renderAccounting() {
@@ -400,7 +407,7 @@
     var steps = row.farm_steps.map(splitStep).map(function (s, i) {
       return '<li>' + esc(s.head) + (s.cost ? ' <b>Cost: ' + esc(s.cost) + '</b>' : '') + (s.time ? ' <b>Time: ' + esc(s.time) + '</b>' : '') + '</li>';
     }).join('');
-    var live = '<p class="fitline">At the current controls (' + fmtInt(state.ticket) + ' ticket, ' + Math.round(state.drop * 100) + '% drop share, ' + state.horizon + ' days, ' + Math.round(state.tbill * 100) + '% T-bill): expected drop ' + fmtUsd(v.drop) + ' − gas and fees ' + fmtUsd(v.gasAndFees) + ' − capital charge ' + fmtUsd(v.capital) + ' = net <b>' + (v.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.net)).slice(1) + '</b>, ' + (v.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.perHour)).slice(1) + ' an hour over ' + v.hours.toFixed(1) + ' h of work. Verdict: <b>' + v.verdict + '</b>.</p>';
+    var live = '<p class="fitline">At the current controls (' + fmtInt(state.ticket) + ' ticket, ' + Math.round(state.drop * 100) + '% drop share, ' + v.horizon + ' days, ' + Math.round(state.tbill * 100) + '% T-bill): expected drop ' + fmtUsd(v.drop) + ' − gas and fees ' + fmtUsd(v.gasAndFees) + ' − capital charge ' + fmtUsd(v.capital) + ' = net <b>' + (v.net >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.net)).slice(1) + '</b>, ' + (v.perHour >= 0 ? '+' : '−') + fmtUsd(Math.abs(v.perHour)).slice(1) + ' an hour over ' + v.hours.toFixed(1) + ' h of work. Verdict: <b>' + v.verdict + '</b>.</p>';
     d.innerHTML = '<button class="close" type="button" id="detailclose">Close</button>' +
       '<h2>#' + row.rank + ' ' + esc(row.name) + '</h2>' +
       '<p class="meta">' + esc(row.slug) + ' · ' + esc(row.category || '') + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d / 100)) + ' · tracked ' + fmtAge(row.age_days) + ' · ' + (row.group === 'watchlist' ? 'on the watchlist' : row.group === 'off-list' ? 'off-list, above the floor' : 'early, below the floor') + '</p>' +
@@ -432,7 +439,7 @@
     }
     group('ticketctl', 'Ticket', [{ v: 1000, t: '$1K' }, { v: 5000, t: '$5K' }, { v: 25000, t: '$25K' }], state.ticket, function (x) { state.ticket = +x; });
     group('dropctl', 'Drop', [{ v: 0.035, t: '3.5%' }, { v: 0.07, t: '7%' }, { v: 0.10, t: '10%' }, { v: 0.14, t: '14%' }], state.drop, function (x) { state.drop = +x; });
-    group('horizonctl', 'Horizon', [{ v: 28, t: '4 wk' }, { v: 56, t: '8 wk' }, { v: 84, t: '12 wk' }, { v: 182, t: '26 wk' }], state.horizon, function (x) { state.horizon = +x; });
+    group('horizonctl', 'Horizon · per protocol unless set', [{ v: 28, t: '4 wk' }, { v: 56, t: '8 wk' }, { v: 84, t: '12 wk' }, { v: 182, t: '26 wk' }], state.horizonOverride, function (x) { state.horizonOverride = +x; });
     group('tbillctl', 'T-bill', [{ v: 0, t: '0%' }, { v: 0.04, t: '4%' }, { v: 0.08, t: '8%' }], state.tbill, function (x) { state.tbill = +x; });
   }
   function download(name, text, type) {
@@ -474,7 +481,7 @@
   $('wl').addEventListener('change', function (e) { state.wl = e.target.checked; renderTable(); });
   $('reset').addEventListener('click', function () {
     state.q = ''; state.cat = ''; state.chain = ''; state.tier = ''; state.wl = false; state.tab = 'all';
-    state.ticket = 5000; state.drop = 0.10; state.horizon = 84; state.tbill = 0.04; state.sel = null;
+    state.ticket = 5000; state.drop = 0.10; state.horizonOverride = null; state.tbill = 0.04; state.sel = null;
     $('q').value = ''; $('cat').value = ''; $('chain').value = ''; $('tier').value = ''; $('wl').checked = false;
     renderAll();
   });

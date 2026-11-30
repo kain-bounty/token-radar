@@ -37,12 +37,15 @@
 //   implied = fitted launch value x token odds, with a P25-P75 range taken from the
 //   leave-one-out residuals and validated against the traded tokens.
 //
-//   FARM VERDICT (per ticket, defaults $5,000 / 84 days / 10% drop / 4% T-bill):
+//   FARM VERDICT (per ticket, defaults $5,000 / 10% drop / 4% T-bill):
 //   expected drop = drop share x implied value x (ticket / TVL) — the farmer's
 //   share of the counted dollar-days. Net = drop - gas and fees - capital charge.
 //   FARM when net clears $25 an hour, MARGINAL when net is positive, SKIP otherwise.
-//   The dashboard recomputes this live when the reader moves the ticket, drop share,
-//   horizon or T-bill controls; the board's steps carry the default-ticket verdict.
+//   The horizon is per protocol, not fixed: 84 days at zero launch odds, down to
+//   14 at the top, because a protocol whose peers record a token soon is farmed
+//   for fewer days. The dashboard recomputes this live when the reader moves the
+//   ticket, drop share, horizon or T-bill controls; the board's steps carry the
+//   default-ticket verdict at each row's own horizon.
 //
 // The dashboard refits both models in the browser from the data embedded in data.js
 // and recomputes the board, so the judge can check the model instead of trusting it.
@@ -73,13 +76,20 @@ export interface Snapshot {
 /** The model's version label: the dashboard names it and the rules quote it. */
 export const MODEL_VERSION = 'radar-3-fitted';
 
-/** The default farm ticket: $5,000 for 84 days, 10% drop share, 4% T-bill. */
+/** The default farm ticket: $5,000, 10% drop share, 4% T-bill. The horizon is
+ *  per protocol, not fixed: a protocol whose peers record a token soon is farmed
+ *  for fewer days, because the launch (and the drop) is nearer. */
 export const DEFAULT_TICKET = 5000;
-export const DEFAULT_HORIZON_DAYS = 84;
 export const DEFAULT_DROP_SHARE = 0.10;
 export const DEFAULT_TBILL = 0.04;
 /** A farm is worth it when it clears this much per hour of work. */
 export const FARM_HOURLY_BAR = 25;
+/** The farm horizon for one protocol, in days: 84 at zero launch odds, down to
+ *  14 (two weekly checks) at the top. Higher odds means the token is more likely
+ *  to launch soon, so the farm runs shorter and the capital charge is smaller. */
+export function horizonForRow(launchOdds: number): number {
+  return Math.round(Math.min(84, Math.max(14, 84 * (1 - launchOdds))));
+}
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -184,6 +194,7 @@ export interface BoardRow {
   implied_p25_usd: number;
   implied_p75_usd: number;
   launch_odds: number;
+  horizon_days: number;
   farm_steps: string[];
 }
 
@@ -204,6 +215,7 @@ export interface RadarRow {
   implied_p25_usd: number;
   implied_p75_usd: number;
   launch_odds: number;
+  horizon_days: number;
   farm_steps: string[];
 }
 
@@ -1014,7 +1026,7 @@ export interface Verdict {
   verdict: 'FARM' | 'MARGINAL' | 'SKIP';
 }
 
-export function verdictFor(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = DEFAULT_HORIZON_DAYS, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): Verdict {
+export function verdictFor(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): Verdict {
   const gas = 8 * gasPerTx(chains[0] ?? 'Ethereum');
   const fee = 0.001 * ticket;
   const gasAndFees = gas + fee;
@@ -1029,7 +1041,7 @@ export function verdictFor(implied: number, tvl: number, chains: string[], ticke
 }
 
 /** The six farm steps for a protocol, as a dated timeline with exact costs. */
-function farmSteps(p: SnapshotProtocol, implied: number, v: Verdict, ticket = DEFAULT_TICKET, horizonDays = DEFAULT_HORIZON_DAYS, dropShare = DEFAULT_DROP_SHARE): FarmStep[] {
+function farmSteps(p: SnapshotProtocol, implied: number, v: Verdict, ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE): FarmStep[] {
   const chain = p.chains[0] ?? 'Ethereum';
   const gas = gasPerTx(chain);
   const gasTotal = 8 * gas;
@@ -1122,8 +1134,9 @@ export function buildBoard(snap: Snapshot): BoardResult {
     };
     const launchOdds = clamp(oddsPredict(dr), 0.01, 0.99);
     const implied = Math.max(1, Math.round(fitted * launchOdds));
-    const v = verdictFor(implied, p.tvl_usd, p.chains);
-    const steps = farmSteps(p, implied, v);
+    const horizonDays = horizonForRow(launchOdds);
+    const v = verdictFor(implied, p.tvl_usd, p.chains, DEFAULT_TICKET, horizonDays);
+    const steps = farmSteps(p, implied, v, DEFAULT_TICKET, horizonDays);
     const group: BoardRow['group'] = wl.has(p.slug) ? 'watchlist' : p.tvl_usd >= snap.floor_usd ? 'off-list' : 'early';
     return {
       rank: 0,
@@ -1141,6 +1154,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
       implied_p25_usd: Math.max(1, Math.round(fitted * value.range_p25 * launchOdds)),
       implied_p75_usd: Math.max(1, Math.round(fitted * value.range_p75 * launchOdds)),
       launch_odds: launchOdds,
+      horizon_days: horizonDays,
       farm_steps: steps.map(stepText),
     };
   });
