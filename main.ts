@@ -82,10 +82,14 @@ for (const name of shots) {
 }
 
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }),
-);
+const packed = buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+const dossier = JSON.parse(Buffer.from(packed).toString('utf8'));
+for (const name of dashFiles) {
+  if (!dossier.text.includes(readFileSync(join(out, 'dashboard', name), 'utf8'))) throw new Error(`Incomplete dashboard source: ${name}`);
+}
+if (dossier.images[dossier.cover]?.name !== '1-filtered.png') throw new Error('Expected filtered cover');
+writeFileSync(join(out, 'dossier.json'), packed);
+console.log(`Dossier: ${Buffer.byteLength(dossier.text)} text bytes, ${packed.length} total bytes`);
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${rows.length} rows scored (${data.watchlist_ranked} watchlist, ${data.offlist_ranked} off-list, ${data.early_ranked} early)\n` +

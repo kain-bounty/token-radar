@@ -1,34 +1,49 @@
-// Verifies every board row's 9 farm steps sum to its ledger (gas, fees, time)
-// by parsing the step strings in out/board.json. Run: node verify-ledger.mjs
-import { parseSnapshot, buildBoard, farmLedger } from './lib/model.ts';
+import assert from 'node:assert/strict';
+import { hash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { farmLedger } from './lib/model.ts';
 
-const snap = parseSnapshot(readFileSync(process.env.HOME + '/workspace/makefun/token-radar-kit/token-radar-01-kit/input/snapshot.json', 'utf8'));
-const { rows } = buildBoard(snap);
-const money = (s) => {
-  const m = s.match(/\$([\d,]+\.\d+|\d+)/g);
-  return m ? m.map((x) => parseFloat(x.slice(1).replace(/,/g, ''))) : [];
-};
-let bad = 0;
-for (const r of rows) {
-  const l = farmLedger(r.implied_value_usd, r.tvl_usd, r.chains, 5000, r.horizon_days, 0.10, 0.04);
-  const steps = r.farm_steps;
-  const fund = money(steps[2].split('Cost:')[1])[0];
-  const dep = money(steps[3].split('Cost:')[1]);
-  const wk = money(steps[4].split('Cost:')[1])[0];
-  const red = money(steps[7].split('Cost:')[1]);
-  const gasSum = fund + dep[0] + wk * l.weeks + red[0];
-  const feeSum = (dep[1] || 0) + (red[1] || 0);
-  const t = (s) => {
-    const m = s.match(/Time: (\d+) minutes/);
-    return m ? +m[1] : 0;
-  };
-  const tWk = steps[4].match(/Time: (\d+) minutes a week/);
-  const timeSum = t(steps[0]) + t(steps[1]) + t(steps[2]) + t(steps[3]) + (+tWk[1]) * l.weeks + t(steps[6]) + t(steps[7]);
-  const ok = Math.abs(gasSum + feeSum - l.gasAndFeesUsd) < 0.02 && Math.abs(timeSum / 60 - l.hours) < 0.01;
-  if (!ok) {
-    bad++;
-    if (bad <= 3) console.log('MISMATCH', r.slug, 'gas+fees', (gasSum + feeSum).toFixed(2), 'vs', l.gasAndFeesUsd.toFixed(2), 'hours', (timeSum / 60).toFixed(2), 'vs', l.hours.toFixed(2));
+export function checkPlan(row, ticket, share, bill) {
+  const days = row.horizon_days;
+  const l = farmLedger(row.implied_value_usd, row.tvl_usd, row.chains, ticket, days, share, bill);
+  const steps = row.farm_steps;
+  assert.equal(steps.length, 9);
+  const minutes = [15,10,15,10,20,10,0,20];
+  const gas = l.gasUsd / l.txCount;
+  const costs = [0,0,gas*5,0,gas+0.001*ticket,gas,0,gas+0.001*ticket];
+  let total = 0, time = 0;
+  for (const [i, step] of steps.slice(0,-1).entries()) {
+    const [, fee, duration] = step.match(/ Cost: (.+)\. Time: (.+)\.$/) || [];
+    const cost = fee?.startsWith('no fee') ? 0 : Number(fee?.match(/^\$([\d.]+)/)?.[1]);
+    const mins = duration === 'no time' ? 0 : Number(duration?.match(/^(\d+) minutes/)?.[1]);
+    const weekly = i === 5;
+    if (weekly) {
+      assert(step.startsWith(`Weekly x${l.weeks}:`));
+      assert(fee.endsWith('a week') && duration.endsWith('a week'));
+    }
+    assert.equal(Math.round(cost*100), Math.round(costs[i]*100), `step ${i+1} cash`);
+    assert.equal(mins, minutes[i], `step ${i+1} minutes`);
+    total += cost * (weekly ? l.weeks : 1);
+    time += mins * (weekly ? l.weeks : 1);
   }
+  assert.equal(Math.round(total*100), Math.round(l.gasAndFeesUsd*100));
+  assert.equal(time, Math.round(l.hours*60));
+  assert(steps[7].startsWith(`Day ${days}:`));
+  const money = n => '$' + n.toFixed(2);
+  for (const phrase of [`${money(l.gasAndFeesUsd)} gas and fees`, `${money(l.capitalChargeUsd)} capital charge`, `for ${days} days`, `${l.hours.toFixed(1)} h of work`, `(${Number((share*100).toFixed(1))}% of`, `Cost: ${money(l.gasAndFeesUsd+l.capitalChargeUsd)} all-in`, `Time: ${l.hours.toFixed(1)} hours`]) assert(steps[8].includes(phrase), phrase);
+  return l;
 }
-console.log('rows checked:', rows.length, 'mismatches:', bad);
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const {rows} = JSON.parse(readFileSync(process.argv[2] || 'out/board.json'));
+  let bad = 0;
+  for (const row of rows) {
+    try { checkPlan(row,5000,0.1,0.04); }
+    catch (error) { if (++bad <= 5) console.error('MISMATCH',row.slug,error.message); }
+  }
+  console.log(rows.length,'emitted plans checked;',bad,'mismatches');
+  // c6605eb sealed snapshot, tuples in emitted board order.
+  const digest = hash('sha256',JSON.stringify(rows.map(r => [r.rank,r.slug,r.implied_value_usd,r.horizon_days])));
+  assert.equal(digest,'eed6b172c3d6a783df34b066f99d4095bf1902c34d3d08b9aa8401c3d9553a80','v3 rank/slug/dollars/horizon');
+  process.exitCode = bad ? 1 : 0;
+}

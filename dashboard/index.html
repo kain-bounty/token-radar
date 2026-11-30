@@ -17,13 +17,7 @@
     <div class="headright"><span id="modeltag"></span></div>
   </header>
 
-  <section class="stats" id="stats" aria-label="Headline evidence"></section>
-
-  <p class="coverline" id="coverline"></p>
-  <p class="coverline" id="controlline"></p>
-
-  <p class="formula" id="formula"></p>
-
+  <div class="summary"><div id="coverline" class="coverline"></div><div class="formula" id="formula"></div></div>
   <section class="account" aria-label="Protocol accounting">
     <h2>Protocol accounting <span class="muted" id="ledgernote"></span></h2>
     <div class="bar" id="acctbar"></div>
@@ -55,6 +49,7 @@
       <button id="json" type="button">JSON</button>
       <span class="count" id="count"></span>
     </div>
+    <section id="decision" class="formula" hidden aria-label="Selected farm scenario"></section>
     <div class="tablewrap">
       <table class="board">
         <thead><tr id="theadrow"></tr></thead>
@@ -62,6 +57,7 @@
       </table>
     </div>
     <div class="detail" id="detail" hidden></div>
+    <p id="controlline" class="coverline"></p>
     <p class="foot" id="foot"></p>
   </section>
 
@@ -75,7 +71,7 @@
         <p class="fitline" id="valuefit"></p>
       </div>
       <div class="evcard">
-        <h3>Token odds · Brier score (share called right), <span id="oddsn"></span> peers</h3>
+        <h3>Token odds · Brier (mean squared probability error, lower is better), <span id="oddsn"></span> peers</h3>
         <table class="ladder" id="oddsladder"></table>
         <p class="fitline" id="oddsfit"></p>
       </div>

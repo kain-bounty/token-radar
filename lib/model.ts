@@ -164,7 +164,7 @@ export interface OddsModel {
   walk_forward_brier: number;
   base_loo_brier: number;
   base_walk_forward_brier: number;
-  loo_called_right: number;
+  full_fit_accuracy: number;
   walk_forward_called_right: number;
   base_called_right: number;
   ladder: LadderStep[];
@@ -172,6 +172,7 @@ export interface OddsModel {
 
 /** One accounting group: every snapshot protocol sits in exactly one. */
 export interface AccountingGroup {
+  slugs: string[];
   key: string;
   label: string;
   count: number;
@@ -228,6 +229,7 @@ export interface RadarData {
   floor_usd: number;
   total_protocols: number;
   ranked: number;
+  official_slugs: string[];
   watchlist_ranked: number;
   offlist_ranked: number;
   early_ranked: number;
@@ -238,7 +240,7 @@ export interface RadarData {
   odds: OddsModel;
   checksum: string;
   rows: RadarRow[];
-  refit_traded: { tvl: number; mcap: number; category: string | null; growth: number; age_years: number; chains: number; listed_at: string | null }[];
+  refit_traded: { name: string; loo_ratio: number; tvl: number; mcap: number; category: string | null; growth: number; age_years: number; chains: number; listed_at: string | null }[];
   refit_dated: { age_years: number; tvl: number; growth: number; category: string | null; chains: number; has_token: number }[];
 }
 
@@ -414,9 +416,12 @@ export function parseSnapshot(text: string): Snapshot {
 /** The accounting: every snapshot protocol in exactly one group. */
 export function accounting(snap: Snapshot): AccountingGroup[] {
   const wl = new Set(snap.watchlist);
-  const counts = new Map<string, number>();
-  const put = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
+  const buckets = new Map<string, string[]>();
   for (const p of snap.protocols) {
+    const put = (key: string) => {
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(p.slug);
+    };
     if (!hasToken(p)) {
       if (wl.has(p.slug)) put('ranked-watchlist');
       else if (isRankable(p) && p.tvl_usd >= snap.floor_usd) put('ranked-offlist');
@@ -441,8 +446,8 @@ export function accounting(snap: Snapshot): AccountingGroup[] {
   };
   const order = ['ranked-watchlist', 'ranked-offlist', 'ranked-early', 'token-priced', 'token-no-cap', 'out-bridge', 'out-liquid-staking', 'out-exchange', 'out-wrapped'];
   return order
-    .filter((k) => (counts.get(k) ?? 0) > 0)
-    .map((k) => ({ key: k, label: labels[k], count: counts.get(k)! }));
+    .filter((k) => buckets.has(k))
+    .map((k) => ({ key: k, label: labels[k], count: buckets.get(k)!.length, slugs: buckets.get(k)! }));
 }
 
 // ---------------------------------------------------------------------------
@@ -516,7 +521,7 @@ function foldMiss(rows: TradedRow[], pred: (r: TradedRow) => number): number {
   return median(folds);
 }
 
-function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]; predict: (r: TradedRow) => number } {
+function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]; looResid: number[]; predict: (r: TradedRow) => number } {
   const allTraded: TradedRow[] = snap.protocols
     .filter((p) => (p.mcap_usd ?? 0) > 0 && p.tvl_usd > 0)
     .map((p) => {
@@ -737,7 +742,7 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     coverage_p10_p90_wf: cover(r10, r90, wfTest, wfPred),
   };
   void catVals;
-  return { model, traded, predict };
+  return { model, traded, looResid, predict };
 }
 
 // ---------------------------------------------------------------------------
@@ -835,16 +840,13 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
   /** 10-fold cross-validated Brier (deterministic folds by index) for term selection:
    *  a full leave-one-out refit per ladder step would be 447 logistic fits per term. */
   const kfoldBrier = (rows: DatedRow[], terms: string[], k = 10): number => {
-    if (terms.length === 0) {
-      const base = mean(rows.map((r) => r.y));
-      return mean(rows.map((r) => (base - r.y) ** 2));
-    }
     let s = 0;
     for (let f = 0; f < k; f++) {
       const test = rows.filter((_, i) => i % k === f);
       const train = rows.filter((_, i) => i % k !== f);
-      const fit = fitOn(train, terms);
-      s += test.reduce((a, r) => a + (predictWith(fit, terms)(r) - r.y) ** 2, 0);
+      const prevalence = mean(train.map(r => r.y));
+      const predict = terms.length ? predictWith(fitOn(train, terms), terms) : () => prevalence;
+      s += test.reduce((a, r) => a + (predict(r) - r.y) ** 2, 0);
     }
     return s / rows.length;
   };
@@ -929,7 +931,8 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     looSum += (predictWith(fit, terms)(dated[i]) - dated[i].y) ** 2;
   }
   const looBrier = looSum / dated.length;
-  const baseLooBrier = mean(dated.map((r) => (global - r.y) ** 2));
+  const positives = dated.reduce((a, r) => a + r.y, 0);
+  const baseLooBrier = mean(dated.map(r => ((positives - r.y) / (dated.length - 1) - r.y) ** 2));
 
   const model: OddsModel = {
     terms_kept: terms,
@@ -950,7 +953,7 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     walk_forward_brier: bestWf,
     base_loo_brier: baseLooBrier,
     base_walk_forward_brier: baseWf,
-    loo_called_right: calledRight(dated, predict),
+    full_fit_accuracy: calledRight(dated, predict),
     walk_forward_called_right: calledRight(wfTest, predictWith(fitOn(wfTrain, terms), terms)),
     base_called_right: Math.max(global, 1 - global),
     ladder,
@@ -979,6 +982,7 @@ const fmtUsd = (x: number): string => {
   if (x >= 1) return '$' + x.toFixed(2);
   return '$' + x.toFixed(2);
 };
+const percent = (x: number): string => Number((x * 100).toFixed(1)) + '%';
 const fmtInt = (x: number): string => '$' + Math.round(x).toLocaleString('en-US');
 
 /** The qualifying action for a category, with the ticket in it. */
@@ -998,7 +1002,7 @@ function categoryAction(p: SnapshotProtocol, ticket: number): string {
       return `Supply ${T} of USDC to ${n} on ${chain} and keep the position open`;
     case 'CDP':
     case 'CDP Manager':
-      return `Mint ${T} of the protocol's stablecoin against USDC collateral on ${n} (${chain})`;
+      return `Lock ${T} of verified collateral on ${n} (${chain}); mint within its collateral limit`;
     case 'Yield Aggregator':
     case 'Yield':
       return `Deposit ${T} into the ${n} vault on ${chain}`;
@@ -1083,50 +1087,52 @@ function farmSteps(p: SnapshotProtocol, implied: number, ticket = DEFAULT_TICKET
   const gas = gasPerTx(chain);
   const weeks = l.weeks;
   const sharePct = ((ticket / Math.max(1, p.tvl_usd)) * 100).toFixed(4);
+  const cash = (n: number) => (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2);
+  const cdp = ['CDP','CDP Manager'].includes(p.category ?? '');
   const steps: FarmStep[] = [
     {
-      text: `Day -1: Open the ${p.name} listing on DefiLlama and read the peg, the redemption terms and the audit. If there is no way to redeem at net asset value, or no audit, do not start.`,
+      text: `Day −1: ${cdp ? 'Verify eligible collateral, minimum collateral ratio, maximum mint, required debt repayment and collateral redemption. Stop if any prerequisite fails.' : 'Verify access, audit, qualifying action and exit terms. Stop if any is unavailable.'}`,
       cost: 'no fee',
       time: '15 minutes',
     },
     {
-      text: `Day 0: Read the 30-day TVL chart. If TVL is down 20% from its recent level, do not start.`,
+      text: `Day 0: Check the 30-day TVL chart. Pause entry after a 20% drawdown.`,
       cost: 'no fee',
       time: '10 minutes',
     },
     {
-      text: `Day 0: Fund a fresh wallet on ${chain} with ${fmtInt(ticket)} of USDC and ${fmtUsd(5 * gas)} of gas, withdrawn from an exchange in 5 transactions at ${fmtUsd(gas)} each.`,
+      text: `Day 0: Fund ${fmtInt(ticket)} on ${chain}; allow five funding transactions at ${fmtUsd(gas)} each. Confirm withdrawal fees before funding.`,
       cost: `${fmtUsd(5 * gas)} of gas`,
       time: '15 minutes',
     },
     {
-      text: `Day 1: ${categoryAction(p, ticket)}.`,
-      cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
-      time: '20 minutes',
-    },
-    {
-      text: `Weekly x${weeks}: Each week, check the price against the stated net asset value, the balance and any points on ${p.name}'s app and its TVL (${fmtUsd(p.tvl_usd)} today); do one qualifying action, such as a deposit, a borrow, a swap or a vote.`,
-      cost: `${fmtUsd(gas)} of gas a week`,
-      time: '10 minutes a week',
-    },
-    {
-      text: `Any day: Leave early if TVL drops 30% below today, it is hit, or a token is on record; claim only from a link ${p.name} publishes, never pay to claim. Exiting early reuses the redemption transaction already budgeted and stops the weekly checks and the capital charge at the exit day.`,
-      cost: 'no fee to check',
-      time: 'no time',
-    },
-    {
-      text: `Day 0, bookmark: Note how ${p.name} says the drop is claimed and what a ${fmtInt(ticket)} position earns; the claim pays only if the protocol confirms eligibility after exit. Claiming itself costs one more transaction (${fmtUsd(gas)}) if the drop pays; it is not in the budget above.`,
+      text: `Day 0: Bookmark official claim terms. A short interaction may fail to qualify after exit. A successful claim costs another ${fmtUsd(gas)} in gas.`,
       cost: 'no fee',
       time: '10 minutes',
     },
     {
-      text: `Day ${horizonDays}: Redeem at net asset value (queues take days) or sell under a 0.3% discount and send it back to the exchange. Budgeted at net asset value; selling at the 0.3% discount costs a further ${fmtUsd(0.003 * ticket)}. ${horizonDays} days is about ${Math.round((horizonDays / Math.max(1, Math.min(ageDays(p) ?? horizonDays, 365))) * 100)}% of the counted time (${Math.min(ageDays(p) ?? horizonDays, 365)} days tracked, a year at most).`,
+      text: `Day 1: ${categoryAction(p, ticket)}. Budget assumes one entry transaction; price any separate approval, swap or mint before entry.`,
       cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
       time: '20 minutes',
     },
     {
-      text: `Budget: ${fmtUsd(l.gasAndFeesUsd)} gas and fees (${l.txCount} transactions) + ${fmtUsd(l.capitalChargeUsd)} capital charge (${Math.round(tbill * 100)}% a year) on ${fmtInt(ticket)} for ${horizonDays} days, ${l.hours.toFixed(1)} h of work, against an expected drop of ${fmtUsd(l.expectedDropUsd)} (${Math.round(dropShare * 100)}% of ${fmtUsd(implied)} for a ${sharePct}% share of the pool). Net ${l.netUsd >= 0 ? '+' : ''}${fmtUsd(l.netUsd)}, ${l.netPerHourUsd >= 0 ? '+' : ''}${fmtUsd(l.netPerHourUsd)} an hour. Verdict: ${l.verdict}.`,
-      cost: `${fmtUsd(l.gasAndFeesUsd + l.capitalChargeUsd)} all-in`,
+      text: `Weekly x${weeks}: Check balance, eligibility and TVL on ${p.name}; take one qualifying action. ${cdp ? 'Check collateral ratio and accrued debt.' : 'Record the receipt.'}`,
+      cost: `${fmtUsd(gas)} of gas a week`,
+      time: '10 minutes a week',
+    },
+    {
+      text: `While held: Review exit after a 30% TVL fall, exploit or recorded token. Early exit uses the redemption budget and ends future checks.`,
+      cost: 'no fee to check',
+      time: 'no time',
+    },
+    {
+      text: `Day ${horizonDays}: ${cdp ? 'Repay debt to release collateral. Quote any interest separately and verify that repayment and redemption can be batched.' : 'Redeem or close the position.'} Budget ends in the wallet after one exit transaction. Each extra transaction adds ${fmtUsd(gas)}; a 0.3% sale discount adds ${fmtUsd(0.003*ticket)}.`,
+      cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
+      time: '20 minutes',
+    },
+    {
+      text: `Budget: ${cash(l.gasAndFeesUsd)} gas and fees (${l.txCount} transactions) + ${cash(l.capitalChargeUsd)} capital charge (${percent(tbill)} a year) on ${fmtInt(ticket)} for ${horizonDays} days, ${l.hours.toFixed(1)} h of work, against an expected drop of ${cash(l.expectedDropUsd)} (${percent(dropShare)} of ${fmtUsd(implied)} for a ${sharePct}% share of the pool). Net ${l.netUsd >= 0 ? '+' : ''}${cash(l.netUsd)}, ${l.netPerHourUsd >= 0 ? '+' : ''}${cash(l.netPerHourUsd)} an hour. Verdict: ${l.verdict}.`,
+      cost: `${cash(l.gasAndFeesUsd + l.capitalChargeUsd)} all-in`,
       time: `${l.hours.toFixed(1)} hours`,
     },
   ];
@@ -1154,7 +1160,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
     snap.protocols.filter((p) => hasToken(p)).map((p) => p.name.toLowerCase()),
   );
 
-  const { model: value, traded, predict: valuePredict } = fitValueModel(snap);
+  const { model: value, traded, looResid, predict: valuePredict } = fitValueModel(snap);
   const { model: odds, predict: oddsPredict } = fitOddsModel(snap);
   const groups = accounting(snap);
   const wl = new Set(snap.watchlist);
@@ -1222,6 +1228,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
     floor_usd: snap.floor_usd,
     total_protocols: snap.protocols.length,
     ranked: rows.length,
+    official_slugs: snap.watchlist,
     watchlist_ranked: rows.filter((r) => r.group === 'watchlist').length,
     offlist_ranked: rows.filter((r) => r.group === 'off-list').length,
     early_ranked: rows.filter((r) => r.group === 'early').length,
@@ -1232,7 +1239,8 @@ export function buildBoard(snap: Snapshot): BoardResult {
     odds,
     checksum,
     rows: rows.map((r) => ({ ...r })),
-    refit_traded: traded.map((r) => ({
+    refit_traded: traded.map((r, i) => ({
+      name: r.p.name, loo_ratio: Math.exp(looResid[i]),
       tvl: r.p.tvl_usd,
       mcap: r.p.mcap_usd!,
       category: r.p.category,

@@ -1,117 +1,84 @@
-// Live verification of the four control combos (14d/84d x $5k/$25k) for Lofty:
-// the page, the CSV export and the JSON export must agree on verdict, net and
-// net/hour, and the JSON must carry the live steps. Also checks the ticket
-// buttons' aria-pressed state after a click. Run: node verify-live.mjs
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
-import { join, dirname } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { checkPlan } from './verify-ledger.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
+function parseCSV(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (quoted && text[i+1] === '"') { cell += c; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && (c === ',' || c === '\n')) {
+      row.push(cell); cell = '';
+      if (c === '\n') { rows.push(row); row = []; }
+    } else cell += c;
+  }
+  assert(!quoted && !row.length && !cell);
+  const headers = rows.shift();
+  return rows.map(fields => { assert.equal(fields.length,headers.length); return Object.fromEntries(headers.map((k,i) => [k,fields[i]])); });
+}
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 1440 } });
-await page.goto('file://' + join(here, 'out', 'dashboard', 'index.html'));
-await page.waitForSelector('#rows tr');
-await page.waitForTimeout(400);
-
-const expected = {
-  '14d-5000': { net: 48.79, perHour: 26.61, verdict: 'FARM' },
-  '14d-25000': { net: 261.95, perHour: 142.88, verdict: 'FARM' },
-  '84d-5000': { net: 5.43, perHour: 1.55, verdict: 'MARGINAL' },
-  '84d-25000': { net: 65.17, perHour: 18.62, verdict: 'MARGINAL' },
-};
-
-async function clickLofty() {
-  await page.click('#rows tr[data-slug="lofty"]');
-  await page.waitForSelector('#detail:not([hidden])');
-  await page.waitForTimeout(200);
-}
-async function readLive() {
-  const line = await page.evaluate(() => {
-    const el = document.querySelector('#detail ol.plan + p.fitline');
-    return el ? el.innerText : '';
-  });
-  const m = line.match(/expected drop \$([\d,.]+) . gas and fees \$([\d,.]+) . capital charge \$([\d,.]+) = net ([+−])([\d,.]+), ([+−])([\d,.]+) an hour over ([\d.]+) h of work\. Verdict: (\w+)/);
-  if (!m) throw new Error('live line not parsed: ' + line);
-  const num = (s) => parseFloat(s.replace(/,/g, ''));
-  return {
-    net: (m[4] === '−' ? -1 : 1) * num(m[5]),
-    perHour: (m[6] === '−' ? -1 : 1) * num(m[7]),
-    verdict: m[9],
-  };
-}
-async function exportDownload(sel, name) {
-  const [dl] = await Promise.all([
-    page.waitForEvent('download', { timeout: 10000 }),
-    page.click(sel),
-  ]);
-  const path = join('/tmp', name);
-  await dl.saveAs(path);
-  return readFileSync(path, 'utf8');
-}
-function loftyCsv(text) {
-  const line = text.split('\n').find((l) => l.includes(',lofty,'));
-  const cols = line.split(',');
-  return { verdict: cols[14], net: parseFloat(cols[15]), perHour: parseFloat(cols[16]) };
-}
-function loftyJson(text) {
-  const doc = JSON.parse(text);
-  const row = doc.rows.find((r) => r.slug === 'lofty');
-  return {
-    controls: doc.controls,
-    verdict: row.verdict,
-    net: row.net_usd,
-    perHour: row.net_per_hour_usd,
-    horizon: row.horizon_days,
-    budgetStep: row.farm_steps[8],
-  };
-}
-async function ticketPressed() {
-  return await page.evaluate(() => {
-    const out = {};
-    document.querySelectorAll('#ticketctl button').forEach((b) => { out[b.textContent] = b.getAttribute('aria-pressed'); });
-    return out;
-  });
-}
-
-let fails = 0;
-for (const [key, exp] of Object.entries(expected)) {
-  const [hz, ticket] = key.split('-');
+try {
+  const page = await browser.newPage();
+  const url = pathToFileURL(resolve('out/dashboard/index.html')).href;
+  const dataURL = pathToFileURL(resolve('out/data.js')).href;
+  const data = readFileSync('out/data.js','utf8');
+  async function fixture(script) {
+    await page.unroute(dataURL);
+    await page.route(dataURL,route => route.fulfill({contentType:'text/javascript',body:data+'\n'+script}));
+    await page.goto(url);
+    await page.waitForSelector('#rows tr');
+    return page.locator('#checks .down').allTextContents();
+  }
+  assert.deepEqual(await fixture(''),[]);
+  const dollars = await fixture('RADAR.rows[0].implied_value_usd++;');
+  for (const text of ['exact dollars','sum','checksum']) assert(dollars.some(s=>s.includes(text)));
+  const slugs = await fixture("RADAR.rows.find(r=>r.group==='watchlist').slug='fixture-substitute';");
+  for (const text of ['official','checksum','buckets']) assert(slugs.some(s=>s.includes(text)));
+  await fixture(`RADAR.rows[0].name += ', "quoted"';`);
+  console.log('Integrity fixtures:', dollars, slugs);
+  async function download(id) {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#'+id)]);
+    return readFileSync(await dl.path(),'utf8');
+  }
+  const cases = [[5000,null,.10,48.79,26.61],[25000,null,.10,261.95,142.88],[5000,84,.10,5.43,1.55],[25000,84,.10,65.17,18.62],[5000,null,.035]];
+  for (const [ticket,horizon,share,net,rate] of cases) {
+    await page.click('#reset');
+    for (const [id,v] of [['ticket',ticket],['drop',share],['horizon',horizon ?? '']]) {
+      const button = page.locator(`#${id}ctl [data-v="${v}"]`);
+      await button.click(); assert.equal(await button.getAttribute('aria-pressed'),'true');
+    }
+    await page.click('[data-slug="lofty"] .nm');
+    const csv = parseCSV(await download('csv'));
+    const {controls,rows} = JSON.parse(await download('json'));
+    assert.equal(controls.ticket_usd,ticket); assert.equal(controls.drop_share,share); assert.equal(controls.horizon_days_override,horizon);
+    assert.equal(rows.length,211); assert.equal(csv.length,rows.length);
+    assert(csv[0].name.includes(', "quoted"'));
+    const defaultDays = new Map(JSON.parse(readFileSync('out/board.json')).rows.map(r=>[r.slug,r.horizon_days]));
+    for (const [i,row] of rows.entries()) {
+      const l = checkPlan(row,ticket,share,.04);
+      assert.equal(row.horizon_days,horizon ?? defaultDays.get(row.slug));
+      for (const [key,n] of Object.entries({gas_and_fees_usd:l.gasAndFeesUsd,capital_charge_usd:l.capitalChargeUsd,expected_drop_usd:l.expectedDropUsd,hours:l.hours,net_usd:l.netUsd,net_per_hour_usd:l.netPerHourUsd})) assert.equal(row[key],+n.toFixed(2));
+      for (const key of ['slug','name','verdict','net_usd','net_per_hour_usd']) assert.equal(String(row[key]),String(typeof row[key] === 'number' ? +csv[i][key] : csv[i][key]));
+      assert.equal(row.verdict,l.verdict);
+    }
+    const lofty = rows.find(r=>r.slug==='lofty');
+    const shown = await page.locator('.ledger strong').allTextContents();
+    assert.equal(shown[3],'+$'+lofty.net_usd.toFixed(2)); assert.equal(shown[4],'+$'+lofty.net_per_hour_usd.toFixed(2)+'/h');
+    if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
+    if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% drop share')); }
+    if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/30 \/ 64 \/ 117 · fixed 84 days 8 \/ 50 \/ 153/);
+  }
+  await page.locator('[data-key="name"]').press('Enter');
+  assert.equal(await page.locator('th[aria-sort="ascending"] button').getAttribute('data-key'),'name');
   await page.click('#reset');
-  await page.waitForTimeout(200);
-  if (ticket === '25000') {
-    await page.click('#ticketctl button[data-v="25000"]');
-    await page.waitForTimeout(200);
-  }
-  if (hz === '84d') {
-    await page.click('#horizonctl button[data-v="84"]');
-    await page.waitForTimeout(200);
-  }
-  await clickLofty();
-  const live = await readLive();
-  const csv = loftyCsv(await exportDownload('#csv', 'verify-board.csv'));
-  const js = loftyJson(await exportDownload('#json', 'verify-board.json'));
-  const pressed = await ticketPressed();
-  const wantPressed = ticket === '25000' ? { '$1K': 'false', '$5K': 'false', '$25K': 'true' } : { '$1K': 'false', '$5K': 'true', '$25K': 'false' };
-  // the page rounds values >= $100 to whole dollars for display (fmtUsd), so
-  // its tolerance is 0.5 there; CSV/JSON carry two decimals (tolerance 0.02).
-  const closePage = (a, b) => Math.abs(a - b) < (Math.abs(b) >= 100 ? 0.51 : 0.02);
-  const close = (a, b) => Math.abs(a - b) < 0.02;
-  const ok = closePage(live.net, exp.net) && closePage(live.perHour, exp.perHour) && live.verdict === exp.verdict
-    && close(csv.net, exp.net) && close(csv.perHour, exp.perHour) && csv.verdict === exp.verdict
-    && close(js.net, exp.net) && close(js.perHour, exp.perHour) && js.verdict === exp.verdict
-    && js.horizon === (hz === '84d' ? 84 : 14)
-    && JSON.stringify(pressed) === JSON.stringify(wantPressed)
-    && js.controls.ticket_usd === +ticket
-    && (hz === '84d' ? js.controls.horizon_days_override === 84 : js.controls.horizon_days_override === null);
-  console.log(key, ok ? 'OK' : 'FAIL', 'page', live, 'csv', csv, 'json', { verdict: js.verdict, net: js.net, perHour: js.perHour, horizon: js.horizon }, 'pressed', pressed);
-  if (!ok) fails++;
-  if (key === '84d-5000') {
-    // the headline bug: at 84d/$5k the JSON must NOT carry the 14-day defaults
-    console.log('  84d-5000 JSON budget step:', js.budgetStep.slice(0, 160));
-    console.log('  84d-5000 JSON controls:', JSON.stringify(js.controls));
-  }
-}
-console.log(fails === 0 ? 'ALL 4 COMBOS AGREE' : fails + ' COMBO(S) FAILED');
-await browser.close();
-process.exit(fails === 0 ? 0 : 1);
+  assert.equal(await page.locator('th[aria-sort="descending"] button').getAttribute('data-key'),'implied');
+  await page.locator('tr[data-slug="lightning-network"] .nm').press('Enter');
+  assert.match(await page.locator('#detail').innerText(),/listing date unavailable/);
+  console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');
+} finally { await browser.close(); }
