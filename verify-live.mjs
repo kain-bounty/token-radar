@@ -42,6 +42,7 @@ try {
   for (const text of ['official','checksum','buckets']) assert(slugs.some(s=>s.includes(text)));
   await fixture(`RADAR.rows[0].name += ', "quoted"';`);
   console.log('Integrity fixtures:', dollars, slugs);
+  await page.click('#scenario');
   async function download(id) {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#'+id)]);
     return readFileSync(await dl.path(),'utf8');
@@ -68,16 +69,17 @@ try {
       assert.equal(row.verdict,l.verdict);
     }
     const lofty = rows.find(r=>r.slug==='lofty');
-    const shown = await page.locator('.ledger strong').allTextContents();
+    const shown = await page.locator('.ledger').innerText();
     const cash = n => '$' + n.toFixed(2);
     const netText = '+' + cash(lofty.net_usd), rateText = '+' + cash(lofty.net_per_hour_usd) + '/h';
-    assert.deepEqual(shown, [cash(lofty.expected_drop_usd), cash(lofty.gas_and_fees_usd), cash(lofty.capital_charge_usd), netText, rateText]);
+    assert(shown.includes(`${cash(lofty.expected_drop_usd)} − ${cash(lofty.gas_and_fees_usd)} − ${cash(lofty.capital_charge_usd)} = ${netText}`));
+    assert(shown.includes(rateText));
     const tableRow = page.locator('tr[data-slug="lofty"]');
     assert.equal(await tableRow.locator('.verdict + .sub2').textContent(), netText + ' net · ' + rateText);
     assert.equal(await page.locator('.plan li').count(), 8);
-    assert.equal(await tableRow.locator('td').last().textContent(), '8 actions + budget');
+    assert.equal(await page.locator('#phases tr').count(), 5);
     if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
-    if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% drop share')); }
+    if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% assumed allocation')); }
     if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/30 \/ 64 \/ 117 · fixed 84 days 8 \/ 50 \/ 153/);
   }
   await page.locator('[data-key="name"]').press('Enter');

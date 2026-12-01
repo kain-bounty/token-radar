@@ -99,10 +99,35 @@ td .sub2 { display: block; font-size: 12px; color: var(--muted); font-weight: 40
 .detail ol.plan b { color: var(--accent); }
 .detail .close { float: right; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; }
 .foot { font-size: 13px; color: var(--muted); margin-top: 16px; max-width: 900px; }
-.summary,.detailgrid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:16px 0; }
-.summary > div { margin:0; }
-.ledger { display:flex; flex-wrap:wrap; gap:26px; background:var(--accent-soft); padding:16px; }
-.ledger strong,#decision strong { display:block; font-size:24px; }
+.head {align-items:baseline;margin-bottom:16px}
+.account strong {font-size:clamp(16px,2vw,25px)}
+summary {cursor:pointer;color:var(--accent);padding:5px 0;font-weight:600}
+.spread,.detailgrid {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start;gap:16px}
+.detail {grid-column:1/-1;grid-row:2;scroll-margin-top:12px}
+#decision,#validation {grid-column:2;grid-row:1}
+#decision {align-self:end;border-left:4px solid var(--accent)}
+#decision h3 {font-size:23px}
+#decision hr {border:0;border-top:1px solid var(--line);margin:16px 0}
+#prices small {display:block;color:var(--muted)}
+#prices tr:last-child,.ledger {background:var(--accent-soft)}
+#prices caption {text-align:left;font-weight:600}
+#prices td {padding:5px 6px}
+#accounting {margin-bottom:12px}
+#board .tabs {margin-bottom:3px}
+#board>h2 {margin-bottom:6px}
+#prices th {white-space:normal}
+#prices td.num,#prices td:not(:first-child) {font-size:16px}
+#validation p {margin:9px 0}
+#settings,.count {margin:5px 0 10px}
+#phases td:nth-child(2),#phases th:nth-child(2) {text-align:left}
+.ledger {padding:16px}
+.ledger strong,#decision strong {display:block;font-size:21px}
+#wallet {font-size:20px}
+table.board th {white-space:normal}
+table.board td:nth-child(2) {min-width:100px}
+.spread .tablewrap {max-height:61vh}
+#validation {overflow:auto}
+@media(max-width:1050px){.spread {display:block}.spread aside,#decision {margin-top:12px}}
 #decision p { margin:4px 0; }
 .detailgrid { grid-template-columns:minmax(0,2fr) minmax(0,3fr); }
 table.board button { background:transparent; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; text-align:inherit; }

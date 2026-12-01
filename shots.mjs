@@ -39,12 +39,12 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
     assert(statSync(dest).size <= 512 * 1024, name + ' exceeds cap');
     console.log(name, statSync(source).size, '→', statSync(dest).size, 'bytes, RGB verified');
   }
-  await capture('1-board.png', '.head', ['h1','#snapline','#checks','#acctlegend','#coverline','#formula','#planstats','[aria-sort="descending"]','#rows tr:nth-child(3) .nm']);
+  await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(3) .nm','#rows tr:nth-child(3) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability']);
   await page.click('tr[data-slug="usdd"] .nm');
-  await page.setViewportSize({ width:1440, height:1280 });
-  await capture('2-detail.png', '#detail', ['#detail h2','.ledger','.detailgrid table:first-of-type','.detailgrid table:nth-of-type(2)','.detailgrid strong','.plan li:last-child','#senshead + table tr:last-child']);
   await page.setViewportSize({ width:1440, height:960 });
-  await page.click('#reset');
+  await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p']);
+  await page.setViewportSize({ width:1440, height:960 });
+  await page.click('#scenario'); await page.click('#reset');
   const farm = () => page.click('[data-tab="FARM"]');
   const lofty = () => page.click('tr[data-slug="lofty"] .nm');
   const cleared = async () => assert(await page.locator('#detail').isHidden() && await page.locator('#decision').isHidden());
@@ -54,11 +54,20 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   await page.fill('#q', ''); await lofty(); await page.click('#dropctl [data-v="0.035"]'); await cleared();
   await page.click('#reset'); await farm(); await lofty();
   for (const amount of ['+$48.79', '+$26.61/h', '+$7.26/h', '+$1.55/h']) assert((await page.locator('#decision').innerText()).includes(amount));
-  await page.click('[data-key="hourly"]');
+  await page.click('#scenario');
   const rates = await page.locator('#rows .verdict + .sub2').allTextContents();
   const hourly = rates.map(text => Number(text.match(/\+\$([\d,.]+)\/h/)[1].replaceAll(',', '')));
   assert.deepEqual(hourly, hourly.slice().sort((a,b) => b-a));
   await page.locator('#rows tr.sel').evaluate(el => el.scrollIntoView({block:'center'}));
-  await capture('3-filtered.png', '#tabs', ['[data-tab="FARM"]','#count','[aria-sort="descending"]','#decision','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#decision','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  await page.click('[data-tab="all"]'); await page.click('#scenario');
+  await page.fill('#q','a');
+  const board = page.locator('.tablewrap');
+  await board.evaluate(el => { el.scrollTop = 420; });
+  await farm(); await page.fill('#q','lofty'); await lofty();
+  await page.click('[data-tab="all"]');
+  assert.equal(await page.inputValue('#q'),'a');
+  assert.equal(await page.locator('th[aria-sort="descending"] button').getAttribute('data-key'),'implied');
+  assert.equal(await board.evaluate(el => el.scrollTop),420);
   console.log('Raw captures:', raw);
 } finally { await browser.close(); }
