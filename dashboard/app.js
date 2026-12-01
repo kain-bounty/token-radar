@@ -239,7 +239,10 @@
     $('comparison').innerHTML = cohort(`${fitted.n} fitted peers`, `${older} → ${newer}`) + score('Ridge 16 + Base',...fitted.ridge) + score('Deployed blend',blend.loo,blend.walk_forward) + cohort(`${dated.n} dated · trim training only`,`${dated.cut} → ${dated.n-dated.cut}`) + score('Ridge 16 + Base',...dated.ridge) + score('Deployed blend',V.dated_loo_fold,V.dated_wf_fold);
     const pair = (label,loo,wf) => `<tr><td>${label}</td><td>×${loo.toFixed(2)}</td><td>×${wf.toFixed(2)}</td></tr>`;
     $('prices').innerHTML = cohort(`${fitted.n} peers`,`${older} → ${newer}`) + pair('Flat',V.flat_loo_median_fold,V.flat_walk_forward_median_fold) + pair('Deployed blend',blend.loo,blend.walk_forward);
-    $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · tail miss ×${dated.tail.toFixed(2)}. Range (128 priced): ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
+    const hits = share => Math.round(share * V.n_walk_forward) + '/' + V.n_walk_forward + ' (' + (100 * share).toFixed(1) + '%)';
+    var rt = '<tr><td>inside P25–P75 · stated 50%</td><td>' + Math.round(V.coverage_p25_p75_full * 100) + '% of ' + V.n + ' fitted · ' + hits(V.coverage_p25_p75_wf) + ' newer</td></tr>';
+    rt += '<tr><td>inside P10–P90 · stated 80%</td><td>' + Math.round(V.coverage_p10_p90_full * 100) + '% of ' + V.n + ' fitted · ' + hits(V.coverage_p10_p90_wf) + ' newer</td></tr>';
+    $('rangeladder').innerHTML = rt;
     $('calibration').textContent = `Value: ln(cap) = 16.6105 + 0.5566·ln(TVL/$100M) + 0.8566·g. Five outer folds: nested ×${dated.nested.toFixed(3)}, blend ×${dated.fixed.toFixed(3)}. Ridge ${dated.choices.filter(Boolean).length}/5.`;
     $('probability').textContent = 'Odds record (447 dated): 0–1y 128·34% · 1–2y 141·43% · 2–3y 78·63% · 3+y 100·88%. Odds are the peers’ token record, not a launch forecast.';
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
@@ -247,12 +250,6 @@
     const status = window.EVIDENCE.status;
     const pairText = xs => xs.map(x => x.toFixed(5)).join(' / ');
     $('oddsfit').textContent = '5 / 7 terms (+ chains, Base), Brier: ' + ['ten','recent','category','primaryChain'].map(k => k+' '+pairText([status[k].five,status[k].seven])).join(' · ') + `. Nested / fixed 5 ${pairText([status.nested,status.fixed])}. Top 10: ${status.topSeven.filter(s=>!status.topFive.includes(s)).join(', ')} enter; ${status.topFive.filter(s=>!status.topSeven.includes(s)).join(', ')} leave. FARM flips: ${status.farmFlips.join(', ')}. Masked date: ` + ['ten-fold','newer 135','undated 71'].map((k,i) => k+' '+pairText(status.masked[i])).join(' · ');
-    var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Newer cohort · older calibration</th></tr>';
-    const hits = share => Math.round(share * V.n_walk_forward) + '/' + V.n_walk_forward + ' (' + (100 * share).toFixed(1) + '%)';
-    rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + hits(V.coverage_p25_p75_wf) + '</td></tr>';
-    rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_full * 100) + '%</td><td class="num">' + hits(V.coverage_p10_p90_wf) + '</td></tr>';
-    $('rangeladder').innerHTML = rt;
-    $('rangenote').textContent = 'Older-peer LOO residuals calibrate newer caps. Newer upper-quartile miss ×' + V.wf_p75_fold.toFixed(2) + '. Board ranges use all fitted tokens. Across 95 dated tokens, trimming training only, median miss ×' + V.dated_loo_fold.toFixed(3) + ' LOO and ×' + V.dated_wf_fold.toFixed(3) + ' on 66→29.';
   }
 
   function planVerb(c){return /Dex/.test(c)?'Pool':/CDP|Stablecoin/.test(c)?'Mint':/Risk|Yield|Allocator|Manag/.test(c)?'Vault':/Lend|Collateral/.test(c)?'Lending':c==='RWA'?'Buy asset':/Prediction|Deriv|Basis/.test(c)?'Position':/Stak|BTC/.test(c)?'Stake':'Verify';}
