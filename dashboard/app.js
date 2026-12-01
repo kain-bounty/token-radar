@@ -1,3 +1,9 @@
+/* Reading guide. Frame 1: the 211-row board plus model evidence
+(value equation, odds record, range honesty, Brier ladder). Frame 2:
+Lofty, the best farm - full price arithmetic, wallet chain, 9 steps,
+stress tests. Frame 3: FARM filter, fragility table, model selection.
+Equation: renderEvidence. Per-row odds: renderDetail breakdown. Farm
+steps: board.json farm_steps. FARM bar: $25 per active hour. */
 // Offline browser refit from the sealed snapshot in data.js.
 (function () {
   'use strict';
