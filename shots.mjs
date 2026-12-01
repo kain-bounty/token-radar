@@ -32,7 +32,7 @@ try {
           return Number(row.cells[0].childNodes[0].textContent);
         });
       });
-      assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [121,109,97,91,50,110,47,115,119,136,25,98,159,53,118,141,55,88,20,114]);
+      assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [68,79,99,117,94,39,87,64,144,122,112,146,85,56,26,72,132,59,20,127]);
     }
     const source = join(raw, name), dest = join('screenshots', name);
     await page.screenshot({ path: source });
@@ -66,23 +66,23 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   assert.equal(await page.locator('#rows tr').count(), 0);
   await page.fill('#q', ''); await lofty(); await page.click('#dropctl [data-v="0.035"]'); await cleared();
   await page.click('#reset'); await farm(); await lofty();
-  for (const amount of ['+$48.79', '+$26.61/h', '+$7.26/h', '+$1.55/h']) assert((await page.locator('#decision').innerText()).includes(amount));
+  for (const amount of ['+$50.43', '+$27.51/h', '+$7.71/h', '+$2.02/h']) assert((await page.locator('#decision').innerText()).includes(amount));
   await page.click('#scenario');
   const rates = await page.locator('#rows .verdict + .sub2').allTextContents();
   const hourly = rates.map(text => Number(text.match(/\+\$([\d,.]+)\/h/)[1].replaceAll(',', '')));
   assert.deepEqual(hourly, hourly.slice().sort((a,b) => b-a));
   const result = page.locator('#matrix output');
-  for (const [name,value,expected] of [['fee','5','+$23.89/h · MARGINAL'],['share','50','+$7.26/h · MARGINAL'],['days','84','+$1.55/h · MARGINAL · 210 active minutes']]) {
+  for (const [name,value,expected] of [['fee','5','+$24.78/h · MARGINAL'],['share','50','+$7.71/h · MARGINAL'],['days','84','+$2.02/h · MARGINAL · 210 active minutes']]) {
     await page.fill(`#matrix [name=${name}]`,value);
     assert((await result.innerText()).includes(expected));
     await page.click('#matrix button');
-    assert((await result.innerText()).includes('+$26.61/h · FARM · 110 active minutes'));
+    assert((await result.innerText()).includes('+$27.51/h · FARM · 110 active minutes'));
   }
   await page.check('#matrix [name=linear]');
-  assert((await result.innerText()).includes('−$5.64/h · SKIP'));
+  assert((await result.innerText()).includes('−$5.49/h · SKIP'));
   await page.click('#matrix button');
-  assert.equal(await page.locator('#decision .ladder').nth(1).locator('tr').first().innerText(),'Granite\t+$52.44/h');
-  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#matrix output','#decision .ladder:last-child tr:last-child','#rows tr:nth-child(11) .nm','#rows tr:nth-child(30) td:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  assert.equal(await page.locator('#decision .ladder').nth(1).locator('tr').first().innerText(),'Agni Finance\t+$70.09/h');
+  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#matrix output','#decision .ladder:last-child tr:last-child','#rows tr:nth-child(11) .nm','#rows tr:nth-child(24) td:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
   await page.click('[data-tab="all"]'); await page.click('#scenario');
   await page.fill('#q','a');
   const board = page.locator('.tablewrap');

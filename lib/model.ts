@@ -234,7 +234,7 @@ export interface RadarData {
   checksum: string;
   rows: RadarRow[];
   refit_traded: { name: string; loo_ratio: number; tvl: number; mcap: number; category: string | null; growth: number; age_years: number; chains: number; listed_at: string | null }[];
-  refit_dated: { age_years: number; tvl: number; growth: number; category: string | null; chains: number; has_token: number }[];
+  refit_dated: { slug: string; age_years: number; tvl: number; growth: number; category: string | null; chains: number; has_token: number }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -767,20 +767,28 @@ interface DatedRow {
   listedAt: string;
 }
 
-/** Shrunk category token share: (tokens in category + m * global rate) / (n + m). */
-function categoryShares(rows: DatedRow[], m: number): { share: Map<string, number>; global: number } {
-  const global = mean(rows.map((r) => r.y));
+/** Category counts for leave-one-out shares: a row's own record is excluded
+ *  from its own category share, so a protocol cannot inflate its own odds. */
+interface CatStats { byCat: Map<string, { n: number; t: number }>; positives: number; total: number }
+function catStats(rows: DatedRow[]): CatStats {
   const byCat = new Map<string, { n: number; t: number }>();
+  let positives = 0;
   for (const r of rows) {
+    positives += r.y;
     const c = r.p.category ?? '(none)';
     const e = byCat.get(c) ?? { n: 0, t: 0 };
-    e.n++;
-    e.t += r.y;
+    e.n++; e.t += r.y;
     byCat.set(c, e);
   }
-  const share = new Map<string, number>();
-  for (const [c, e] of byCat) share.set(c, (e.t + m * global) / (e.n + m));
-  return { share, global };
+  return { byCat, positives, total: rows.length };
+}
+/** Leave-one-out shrunk category share for one row: exclude `exclude` copies of
+ *  the row itself (0 when the row is not in the training set). */
+function looShare(stats: CatStats, r: DatedRow, exclude: number, m: number): number {
+  const removed = exclude * r.y;
+  const prior = (stats.positives - removed) / Math.max(1, stats.total - exclude);
+  const e = stats.byCat.get(r.p.category ?? '(none)') ?? { n: 0, t: 0 };
+  return (e.t - removed + m * prior) / (e.n - exclude + m);
 }
 
 function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; predict: (r: DatedRow) => number } {
@@ -807,12 +815,12 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     })
     .sort((a, b) => (a.listedAt < b.listedAt ? -1 : 1));
 
-  const design = (rows: DatedRow[], terms: string[], shares: Map<string, number>): number[][] =>
+  const design = (rows: DatedRow[], terms: string[], stats: CatStats, counts: Map<SnapshotProtocol, number>): number[][] =>
     rows.map((r) => {
       const v = [1];
       if (terms.includes('age')) v.push(r.lnAge);
       if (terms.includes('age2')) v.push(r.lnAge * r.lnAge);
-      if (terms.includes('catShare')) v.push(shares.get(r.p.category ?? '(none)') ?? 0.5);
+      if (terms.includes('catShare')) v.push(looShare(stats, r, counts.get(r.p) ?? 0, M));
       if (terms.includes('size')) v.push(r.lnTvl);
       if (terms.includes('growth')) v.push(r.growth);
       if (terms.includes('chains')) v.push(r.lnChains);
@@ -820,16 +828,18 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     });
 
   const fitOn = (rows: DatedRow[], terms: string[]) => {
-    const { share } = categoryShares(rows, M);
-    const X = design(rows, terms, share);
+    const stats = catStats(rows);
+    const counts = new Map<SnapshotProtocol, number>();
+    for (const r of rows) counts.set(r.p, (counts.get(r.p) ?? 0) + 1);
+    const X = design(rows, terms, stats, counts);
     const beta = fitLogistic(X, rows.map((r) => r.y));
-    return { beta, share };
+    return { beta, stats, counts };
   };
-  const predictWith = (fit: { beta: number[]; share: Map<string, number> }, terms: string[]) => (r: DatedRow) => {
+  const predictWith = (fit: { beta: number[]; stats: CatStats; counts: Map<SnapshotProtocol, number> }, terms: string[]) => (r: DatedRow) => {
     const v = [1];
     if (terms.includes('age')) v.push(r.lnAge);
     if (terms.includes('age2')) v.push(r.lnAge * r.lnAge);
-    if (terms.includes('catShare')) v.push(fit.share.get(r.p.category ?? '(none)') ?? 0.5);
+    if (terms.includes('catShare')) v.push(looShare(fit.stats, r, fit.counts.get(r.p) ?? 0, M));
     if (terms.includes('size')) v.push(r.lnTvl);
     if (terms.includes('growth')) v.push(r.growth);
     if (terms.includes('chains')) v.push(r.lnChains);
@@ -905,9 +915,9 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
   ladder.push({ term: 'control: growth of another row', loo: controlLoo, walk_forward: controlWf, kept: false, note: 'must not help' });
 
   // Final fit on all dated peers, with the kept terms.
-  const { share, global } = categoryShares(dated, M);
-  for (const r of dated) r.catShare = share.get(r.p.category ?? '(none)') ?? global;
   const finalFit = fitOn(dated, terms);
+  const global = finalFit.stats.positives / finalFit.stats.total;
+  for (const r of dated) r.catShare = looShare(finalFit.stats, r, finalFit.counts.get(r.p) ?? 0, M);
   const predict = predictWith(finalFit, terms);
   const beta = finalFit.beta;
   const coefOf = (term: string): number => {
@@ -1133,6 +1143,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
     refit_dated: snap.protocols
       .filter((p) => p.listed_at && !WRAP_CATEGORIES.has(p.category ?? ''))
       .map((p) => ({
+        slug: p.slug,
         age_years: (ageDays(p) ?? 0) / 365,
         tvl: p.tvl_usd,
         growth: growthFrac(p),

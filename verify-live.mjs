@@ -54,7 +54,7 @@ try {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#'+id)]);
     return readFileSync(await dl.path(),'utf8');
   }
-  const cases = [[5000,null,.10,48.79,26.61],[25000,null,.10,261.95,142.88],[5000,84,.10,5.43,1.55],[25000,84,.10,65.17,18.62],[5000,null,.035]];
+  const cases = [[5000,null,.10,50.43,27.51],[25000,null,.10,270.14,147.35],[5000,84,.10,7.07,2.02],[25000,84,.10,73.36,20.96],[5000,null,.035]];
   for (const [ticket,horizon,share,net,rate] of cases) {
     await page.click('#reset');
     for (const [id,v] of [['ticket',ticket],['drop',share],['horizon',horizon ?? '']]) {
@@ -98,8 +98,8 @@ try {
     assert.equal(await page.locator('.plan li').count(), 9);
     assert.equal(await page.locator('#phases tr').count(), 6);
     if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
-    if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% assumed allocation')); }
-    if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/30 \/ 64 \/ 117 · fixed 84 days 8 \/ 50 \/ 153/);
+    if (share === .035) { assert.equal(lofty.expected_drop_usd,25.41); assert((await page.locator('#detail').innerText()).includes('3.5% assumed allocation')); }
+    if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/26 \/ 81 \/ 104 · fixed 84 days 8 \/ 54 \/ 149/);
   }
   await page.locator('[data-key="name"]').press('Enter');
   assert.equal(await page.locator('th[aria-sort="ascending"] button').getAttribute('data-key'),'name');
@@ -109,7 +109,7 @@ try {
   await page.click('#reset');
   assert.equal(await page.locator('th[aria-sort="descending"] button').getAttribute('data-key'),'implied');
   assert.equal(await board.evaluate(el => el.scrollTop), 0);
-  assert.equal(await page.locator('#rows tr').first().getAttribute('data-slug'), 'usdd');
+  assert.equal(await page.locator('#rows tr').first().getAttribute('data-slug'), 'veda');
   await page.selectOption('#chain','Ethereum');
   const secondary = page.locator('[data-slug="usdd"]');
   assert.match(await secondary.innerText(),/Budget assumption: Tron/);
@@ -126,7 +126,7 @@ try {
   const related = page.locator('[data-slug="aera-v2"] summary');
   await related.click();
   const links = await page.locator('[data-slug="aera-v2"] details').innerText();
-  for (const label of ['#49 aera-v3','#76 aera-v2','$5,676,412','$3,813,955','$9,490,367']) assert(links.includes(label));
+  for (const label of ['#35 aera-v3','#62 aera-v2','$7,329,025','$4,836,107','$12,165,132']) assert(links.includes(label));
   await related.click();
   assert.equal(await page.locator('#rows tr.sel').getAttribute('data-slug'),'aera-v3');
   const family = await page.locator('#detail').innerText();
@@ -146,19 +146,19 @@ try {
   await page.click('#reset');
   await page.click('[data-tab="FARM"]');
   await page.click('[data-slug="lofty"] .nm');
-  assert.match(await page.locator('#decision').innerText(),/−\$5\.64\/h/);
-  assert.match(await page.locator('#planstats').innerText(),/94 positive net · 30 earn ≥ \$25\/h · 0 with linear accrual/);
+  assert.match(await page.locator('#decision').innerText(),/−\$5\.49\/h/);
+  assert.match(await page.locator('#planstats').innerText(),/107 positive net · 26 earn ≥ \$25\/h · 0 with linear accrual/);
   await page.getByText('Apply trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-fees','5');
-  assert.match(await page.locator('#quoted').innerText(),/\+\$43\.79 net · \+\$23\.89\/h/);
+  assert.match(await page.locator('#quoted').innerText(),/\+\$45\.43 net · \+\$24\.78\/h/);
   await page.click('#applyquote');
-  assert.match(await page.locator('#notice').innerText(),/MARGINAL.*23.89.*removed from FARM/);
-  assert.equal(await page.locator('#rows tr').count(),29);
+  assert.match(await page.locator('#notice').innerText(),/MARGINAL.*24.78.*removed from FARM/);
+  assert.equal(await page.locator('#rows tr').count(),25);
   assert(!(await download('csv')).includes('lofty'));
   assert(!(JSON.parse(await download('json')).rows.some(r=>r.slug==='lofty')));
   await page.click('[data-tab="all"]');
   await page.click('[data-slug="lofty"] .nm');
-  assert.match(await page.locator('.ledger').innerText(),/23.89\/h · MARGINAL/);
+  assert.match(await page.locator('.ledger').innerText(),/24.78\/h · MARGINAL/);
   const exported = async () => JSON.parse(await download('json')).rows.find(r=>r.slug==='lofty');
   async function checkLoftyScenario(stored,verdict,rate) {
     const csv = parseCSV(await download('csv')).find(r=>r.slug==='lofty');
@@ -172,32 +172,32 @@ try {
     sameSteps(stored.farm_steps,await page.locator('.plan li').allTextContents(),'lofty','detail');
     assert((await page.locator('.ledger').innerText()).includes(`${rate < 0 ? '−' : '+'}$${Math.abs(rate).toFixed(2)}/h · ${verdict}`));
   }
-  await checkLoftyScenario(disk.scenarios.lofty.fee_5,'MARGINAL',23.89);
+  await checkLoftyScenario(disk.scenarios.lofty.fee_5,'MARGINAL',24.78);
   assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').verdict,'MARGINAL');
   await page.click('#ticketctl [data-v="25000"]');
-  assert.equal((await exported()).net_per_hour_usd,142.88);
+  assert.equal((await exported()).net_per_hour_usd,147.35);
   await page.click('#ticketctl [data-v="5000"]');
-  assert.equal((await exported()).net_per_hour_usd,23.89);
+  assert.equal((await exported()).net_per_hour_usd,24.78);
   await page.click('#modectl [data-v="linear"]');
-  assert.match(await page.locator('#tabs').innerText(),/Farm 0\s*Marginal 44\s*Skip 167/);
-  await checkLoftyScenario(disk.scenarios.lofty.linear,'SKIP',-5.64);
-  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.64');
+  assert.match(await page.locator('#tabs').innerText(),/Farm 0\s*Marginal 49\s*Skip 162/);
+  await checkLoftyScenario(disk.scenarios.lofty.linear,'SKIP',-5.49);
+  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.49');
   await page.click('#modectl [data-v="full"]');
-  assert.equal((await exported()).net_per_hour_usd,23.89);
+  assert.equal((await exported()).net_per_hour_usd,24.78);
   await page.getByText('Apply trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-minutes','10');
   await page.click('#applyquote');
-  await checkLoftyScenario(boardPlan(baseline.get('lofty'),'full',[0,5,0,10]),'MARGINAL',21.90);
+  await checkLoftyScenario(boardPlan(baseline.get('lofty'),'full',[0,5,0,10]),'MARGINAL',22.71);
   await page.click('#reset');
   await page.click('#modectl [data-v="linear"]');
   await page.click('#modectl [data-v="full"]');
-  assert.match(await page.locator('#tabs').innerText(),/Farm 30\s*Marginal 64\s*Skip 117/);
+  assert.match(await page.locator('#tabs').innerText(),/Farm 26\s*Marginal 81\s*Skip 104/);
   for (const r of JSON.parse(readFileSync('out/board.json')).rows.filter(r=>r.age_days==null || r.change_7d==null)) {
     await page.fill('#q',r.slug); await page.click('#rows .nm');
     const text = await page.locator('#detail').innerText();
     assert(text.includes('Zero-age / training-age average'));
     assert(text.includes(r.age_days==null ? 'substituted 0 days' : 'substituted 0%'));
   }
-  console.log('Aera, nine missing inputs, 30/64/117 → 0/44/167, Lofty $5 → MARGINAL $23.89/h, filtered CSV/JSON and quote isolation passed');
+  console.log('Aera, nine missing inputs, 26/81/104 → 0/49/162, Lofty $5 → MARGINAL $24.78/h, filtered CSV/JSON and quote isolation passed');
   console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');
 } finally { await browser.close(); }

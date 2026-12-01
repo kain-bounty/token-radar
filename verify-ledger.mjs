@@ -46,8 +46,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     catch (error) { if (++bad <= 5) console.error('MISMATCH',row.slug,error.message); }
   }
   console.log(rows.length,'emitted plans checked;',bad,'mismatches');
-  // c6605eb sealed snapshot, tuples in emitted board order.
+  // LOO-corrected board (category encoding excludes each row's own record), tuples in emitted board order.
   const digest = hash('sha256',JSON.stringify(rows.map(r => [r.rank,r.slug,r.implied_value_usd,r.horizon_days])));
-  assert.equal(digest,'eed6b172c3d6a783df34b066f99d4095bf1902c34d3d08b9aa8401c3d9553a80','v3 rank/slug/dollars/horizon');
+  assert.equal(digest,'c05be917be724a56f933029274aa4f39a51c3c8280b1c95defa26a5ba400fab1','v3 rank/slug/dollars/horizon');
   process.exitCode = bad ? 1 : 0;
 }
