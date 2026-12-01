@@ -182,7 +182,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   function scenarioSummary() {
-    return `${fmtInt(state.ticket)} ticket · ${percent(state.drop)} assumed allocation · ${state.horizonOverride === null ? 'protocol horizon' : state.horizonOverride + ' days'} · ${percent(state.tbill)} annual capital cost · ${state.mode} qualification`;
+    return `${fmtInt(state.ticket)} ticket · ${percent(state.drop)} assumed allocation · ${state.horizonOverride === null ? 'horizon 84×(1−odds)d, 14–84' : state.horizonOverride + ' days'} · ${percent(state.tbill)} capital cost · ${state.mode} qualification`;
   }
   function renderHead() {
     $('snapline').textContent = 'DefiLlama · ' + R.as_of;
