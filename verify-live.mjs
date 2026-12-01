@@ -147,7 +147,7 @@ try {
   await page.click('[data-tab="FARM"]');
   await page.click('[data-slug="lofty"] .nm');
   assert.match(await page.locator('#decision').innerText(),/−\$5\.49\/h/);
-  assert.match(await page.locator('#planstats').innerText(),/107 positive net · 26 earn ≥ \$25\/h, the bar for active work to pay · 0 with linear accrual/);
+  assert.match(await page.locator('#planstats').innerText(),/107 positive net · 26 meet our fixed FARM bar of \$25 per active hour · 0 with linear accrual/);
   await page.getByText('Trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-fees','5');
   assert.match(await page.locator('#quoted').innerText(),/\+\$45\.43 net · \+\$24\.78\/h/);

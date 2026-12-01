@@ -311,7 +311,7 @@
     $('hero').innerHTML = metric('Candidates',`${R.ranked} of ${R.total_protocols}`,'protocols') + metric('Coverage',`${observed.size}/${official.size}`,'watchlist') + metric('Price error',compare(V.walk_forward_median_fold,V.flat_walk_forward_median_fold,2,'×'),'LOO '+compare(V.loo_median_fold,V.flat_loo_median_fold,2,'×')) + metric('Brier loss',compare(O.walk_forward_brier,O.base_walk_forward_brier,3),'LOO '+compare(O.loo_brier,O.base_loo_brier,3)) + metric('Farm',counts.FARM,`${state.mode} qualification`) + metric('Linear positive',linearPositive,'net > $0');
     $('viewtitle').textContent = state.tab === 'all' ? 'Protocol rankings' : 'Opportunity explorer';
     $('kept').textContent = [V,O].map((m,i)=>`${i?'odds':'value'} ${m.ladder.filter(x=>x.kept).length} of ${m.ladder.length-1}`).join(' · ')+' kept';
-    $('planstats').textContent = counts.all + ' plans · ' + (counts.FARM + counts.MARGINAL) + ' positive net · ' + counts.FARM + ' earn ≥ $25/h, the bar for active work to pay · ' + linear + ' with linear accrual';
+    $('planstats').textContent = counts.all + ' plans · ' + (counts.FARM + counts.MARGINAL) + ' positive net · ' + counts.FARM + ' meet our fixed FARM bar of $25 per active hour · ' + linear + ' with linear accrual';
     $('tabs').innerHTML =
       '<button type="button" data-tab="all" aria-pressed="' + (state.tab === 'all') + '">All ' + counts.all + '</button>' +
       '<button type="button" data-tab="FARM" aria-pressed="' + (state.tab === 'FARM') + '">Farm ' + counts.FARM + '</button>' +
