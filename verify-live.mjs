@@ -148,7 +148,7 @@ try {
   await page.click('[data-slug="lofty"] .nm');
   assert.match(await page.locator('#decision').innerText(),/−\$5\.49\/h/);
   assert.match(await page.locator('#planstats').innerText(),/107 positive net · 26 earn ≥ \$25\/h · 0 with linear accrual/);
-  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.getByText('Trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-fees','5');
   assert.match(await page.locator('#quoted').innerText(),/\+\$45\.43 net · \+\$24\.78\/h/);
   await page.click('#applyquote');
@@ -184,7 +184,7 @@ try {
   assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.49');
   await page.click('#modectl [data-v="full"]');
   assert.equal((await exported()).net_per_hour_usd,24.78);
-  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.getByText('Trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-minutes','10');
   await page.click('#applyquote');
   await checkLoftyScenario(boardPlan(baseline.get('lofty'),'full',[0,5,0,10]),'MARGINAL',22.71);

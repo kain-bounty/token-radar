@@ -56,7 +56,7 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   assert(await page.locator('#validation details').first().getAttribute('open') !== null);
   await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#controlline','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(15) .nm','#rows tr:nth-child(15) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability','#oddsladder tr:nth-child(2)','#oddsladder tr:last-child']);
   await page.click('tr[data-slug="lofty"] .nm');
-  await page.getByText('Stress tests and break-even allocation', {exact:true}).click();
+  await page.getByText('Stress tests', {exact:true}).click();
   await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p','#senshead + table tr:last-child','.fitline']);
   await page.click('#scenario'); await page.click('#reset');
   const farm = () => page.click('[data-tab="FARM"]');
