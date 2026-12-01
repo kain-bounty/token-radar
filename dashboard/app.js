@@ -244,7 +244,7 @@
     rt += '<tr><td>inside P10–P90 · stated 80%</td><td>' + Math.round(V.coverage_p10_p90_full * 100) + '% of ' + V.n + ' fitted · ' + hits(V.coverage_p10_p90_wf) + ' newer</td></tr>';
     $('rangeladder').innerHTML = rt;
     $('calibration').textContent = `Value: ln(cap) = 16.6105 + 0.5566·ln(TVL/$100M) + 0.8566·g. Five outer folds: nested ×${dated.nested.toFixed(3)}, blend ×${dated.fixed.toFixed(3)}. Ridge ${dated.choices.filter(Boolean).length}/5.`;
-    $('probability').textContent = 'Odds record (447 dated): 0–1y 128·34% · 1–2y 141·43% · 2–3y 78·63% · 3+y 100·88%. Odds are the peers’ token record, not a launch forecast.';
+    $('probability').textContent = 'Odds record (447 dated): 0–1y 128·34% · 1–2y 141·43% · 2–3y 78·63% · 3+y 100·88%. Dated peers in launchable categories; not a launch forecast.';
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV',O.sign_holds);
     const status = window.EVIDENCE.status;
