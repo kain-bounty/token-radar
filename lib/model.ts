@@ -123,6 +123,8 @@ export interface ValueModel {
   intercept_se: number;
   slope_se: number;
   coef_growth_se: number;
+  sign_hold_size: number;
+  sign_hold_growth: number;
   n: number;
   n_traded_total: number;
   n_outliers_set_aside: number;
@@ -162,6 +164,7 @@ export interface OddsModel {
   cat_shrink_m: number;
   global_rate: number;
   intercept_se: number;
+  sign_holds: (number | null)[];
   ladder_cv: string;
   n: number;
   n_walk_forward: number;
@@ -683,6 +686,13 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     return Math.sqrt(mean(vs.map((v) => (v - m) ** 2)));
   };
 
+  // Sign agreement in the first 100 seeded bootstrap refits: the share of
+  // draws where each ensemble coefficient kept the full-fit sign.
+  const signHold = (j: number, full: number): number => {
+    const draws = bootBetas.slice(0, 100);
+    return Math.round((100 * draws.filter((b) => Math.sign(b[j]) === Math.sign(full)).length) / draws.length);
+  };
+
   // Leave-one-out residuals give the P25-P75 and P10-P90 range multipliers.
   // Each fold refits both fits and averages them, as the board does.
   const looResiduals = (rows: TradedRow[]) => rows.map((row, i) =>
@@ -727,6 +737,8 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     intercept_se: se(0),
     slope_se: se(1),
     coef_growth_se: se(2),
+    sign_hold_size: signHold(1, ensKept ? ensSlope : finalBeta[1]),
+    sign_hold_growth: signHold(2, ensKept ? ensGrowth : coefOf('growth')),
     n: traded.length,
     n_traded_total: allTraded.length,
     n_outliers_set_aside: nOutliers,
@@ -954,6 +966,15 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
   const m0 = mean(vs);
   const interceptSe = Math.sqrt(mean(vs.map((v) => (v - m0) ** 2)));
 
+  // Sign agreement in the first 100 seeded bootstrap refits: the share of
+  // draws where each kept coefficient kept the full-fit sign. The intercept
+  // has no sign to hold, so it renders as '—'.
+  const oddsSignHolds: (number | null)[] = [null, ...terms.map((_, i) => {
+    const draws = bootBetas.slice(0, 100);
+    const held = draws.filter((b) => Math.sign(b[i + 1]) === Math.sign(beta[i + 1])).length;
+    return Math.round((100 * held) / draws.length);
+  })];
+
   // Full leave-one-out Brier of the final model (one refit per dated peer).
   let looSum = 0;
   for (let i = 0; i < dated.length; i++) {
@@ -977,6 +998,7 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     cat_shrink_m: M,
     global_rate: global,
     intercept_se: interceptSe,
+    sign_holds: oddsSignHolds,
     ladder_cv: '10-fold',
     n: dated.length,
     n_walk_forward: wfTest.length,
