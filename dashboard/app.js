@@ -470,7 +470,7 @@
     sc.forEach(function (s) {
       html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
-    html += '</table><p class="fitline">Lower TVL lifts wallet share; drawdown exits.</p>';
+    html += '</table><p class="fitline">Lower TVL lifts share. Review exit on drawdown.</p>';
     return html;
   }
   function netEquation(v) {
