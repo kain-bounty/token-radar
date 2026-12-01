@@ -199,7 +199,7 @@
     const subtotal = prefix => R.accounting.filter(g => g.key.startsWith(prefix)).reduce((n,g) => n + g.slugs.length, 0);
     $('coverage').textContent = `${R.total_protocols} protocols = ${R.rows.length} candidates + ${subtotal('token-')} recorded (${V.n_traded_total} priced / ${subtotal('token-no-cap')} no usable cap) + ${subtotal('out-')} exclusions`;
     const floor = fmtUsd(R.floor_usd);
-    $('split').innerHTML = `No recorded token · ${observed.size} on the snapshot’s official watchlist · remaining: ${rankedGroup('off-list').size} off-list (TVL ≥ ${floor}) · ${rankedGroup('early').size} early (TVL &lt; ${floor}).<br>Exclude bridges, liquid staking/restaking, CEXs and wrapped, staked or exchange products by name. Nado Spot qualifies at $51.1M. Binance staked ETH · TVL $7.45B · Liquid Staking exclusion.`;
+    $('split').innerHTML = `No recorded token · ${observed.size} on the snapshot’s official watchlist · remaining: ${rankedGroup('off-list').size} off-list (TVL ≥ ${floor}) · ${rankedGroup('early').size} early (TVL &lt; ${floor}).<br>Exclude bridges, liquid staking/restaking, CEXs and wrapped, staked or exchange products by name. Nado Spot qualifies at $51.1M.`;
     var total = R.total_protocols;
     $('acctbar').innerHTML = R.accounting.map(function (g, i) {
       return '<i style="width:' + (g.count / total * 100).toFixed(2) + '%;background:' + BAR_COLORS[i % BAR_COLORS.length] + '" title="' + esc(g.label) + ' ' + g.count + '"></i>';
@@ -240,8 +240,8 @@
     const pair = (label,loo,wf) => `<tr><td>${label}</td><td>×${loo.toFixed(2)}</td><td>×${wf.toFixed(2)}</td></tr>`;
     $('prices').innerHTML = cohort(`${fitted.n} peers`,`${older} → ${newer}`) + pair('Flat',V.flat_loo_median_fold,V.flat_walk_forward_median_fold) + pair('Deployed blend',blend.loo,blend.walk_forward);
     $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · tail miss ×${dated.tail.toFixed(2)}. Range (128 priced): ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
-    $('calibration').textContent = `Same-sample comparison. 95-peer replay, trim training only. Five outer folds: nested ×${dated.nested.toFixed(3)}, blend ×${dated.fixed.toFixed(3)}. Ridge ${dated.choices.filter(Boolean).length}/5.`;
-    $('probability').textContent = 'Odds record (447 dated): 0–1 yr 128 · 34%; 1–2 yr 141 · 43%; 2–3 yr 78 · 63%; 3+ yr 100 · 88%. Future issuance unobserved.';
+    $('calibration').textContent = `Value: ln(cap) = 16.6105 + 0.5566·ln(TVL/$100M) + 0.8566·g. Five outer folds: nested ×${dated.nested.toFixed(3)}, blend ×${dated.fixed.toFixed(3)}. Ridge ${dated.choices.filter(Boolean).length}/5.`;
+    $('probability').textContent = 'Odds record (447 dated): 0–1y 128·34% · 1–2y 141·43% · 2–3y 78·63% · 3+y 100·88%. Odds are the peers’ token record, not a launch forecast.';
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV',O.sign_holds);
     const status = window.EVIDENCE.status;
