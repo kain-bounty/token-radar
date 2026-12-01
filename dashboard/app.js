@@ -433,7 +433,7 @@
     var A = v.drop, C = v.gasAndFees + v.capital, H = v.hours;
     var conditional = v.drop * row.fitted_value_usd / row.implied_value_usd;
     if (!A) return '<p>No allocation at these controls.</p>';
-    return `<p>Break-even: ${(100*C/A).toFixed(2)}%, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Fees ${cash(v.gasAndFees)}, capital ${cash(v.capital)} unqualified. Payout ${cash(conditional)} before status weight.</p>`;
+    return `<p>Wallet payout needed: ${(100*C/A).toFixed(2)}% to break even, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Fees ${cash(v.gasAndFees)}, capital ${cash(v.capital)} unqualified. Payout ${cash(conditional)} before status weight.</p>`;
   }
   function priceFactors(r) {
     return [Math.exp(vBeta[0]), Math.exp(vBeta[1]*Math.log(r.tvl_usd/1e8)), Math.exp(vBeta[2]*clamp((r.change_7d ?? 0)/100,-.6,1.2))];
@@ -470,7 +470,7 @@
     sc.forEach(function (s) {
       html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
-    html += '</table><p class="fitline">Lower TVL lifts wallet share; drawdown triggers exit review.</p>';
+    html += '</table><p class="fitline">Lower TVL lifts wallet share; drawdown exits.</p>';
     return html;
   }
   function netEquation(v) {
@@ -509,9 +509,9 @@
     const wallet = `${fmtInt(row.implied_value_usd)} × ${percent(state.drop)} assumed allocation × (${fmtInt(state.ticket)} / ${fmtInt(row.tvl_usd)} TVL)${state.mode === 'linear' ? ` × ${Math.min(84,v.horizon)}/84` : ''} ≈ ${cash(v.drop)}`;
     d.innerHTML = '<header class="research"><button class="close" type="button" id="detailclose">Close</button><h3>Research</h3><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2></header>' +
       '<p class="meta">Snapshot · ' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · Assumptions · ' + scenarioSummary() + '</p>' +
-      (row.slug==='lofty'?'<p><b>Why Lofty: </b>Top-ranked FARM (#20), largest FARM pool ($101M TVL). The four faster farms pay $87–$122/h on pools under $12M — small-pool rates.</p>':'') +
+      (row.slug==='lofty'?'<p><b>Why Lofty: </b>At defaults: top-ranked FARM (#20), largest FARM pool ($101M). The four fastest farms pay $87–$122/h on pools under $12M — small-pool rates.</p>':'') +
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic</h3><table class="mini">' +
-      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : row.change_7d>120 ? ' (capped at +120%)' : row.change_7d<-60 ? ' (capped at -60%)' : '')+'. Age/category affect odds only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Nearest priced peers</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
+      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : row.change_7d>120 ? ' (capped at +120%)' : row.change_7d<-60 ? ' (capped at -60%)' : '')+'. Age/category affect odds only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Nearest peers</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>To the wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
       <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>Headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Trial and exit quotes</summary><p>Extra costs for this row and scenario only.</p>${[['tx','Transactions'],['fees','Other ($)'],['capital','Extra capital × days ($-days)'],['minutes','Minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply</button><p id="quoted"></p></details><details open><summary>Execution steps</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests</summary>${sensitivityHtml(row)}</details>`;
     function trial() {
