@@ -296,7 +296,8 @@
   function renderAccounting() {
     const subtotal = prefix => R.accounting.filter(g => g.key.startsWith(prefix)).reduce((n,g) => n + g.slugs.length, 0);
     $('coverage').textContent = `${R.total_protocols} protocols = ${R.rows.length} candidates + ${subtotal('token-')} with recorded tokens + ${subtotal('out-')} category exclusions`;
-    $('split').textContent = `Candidates · ${observed.size} official watchlist + ${rankedGroup('off-list').size} additional online + ${rankedGroup('early').size} early`;
+    const floor = fmtUsd(R.floor_usd);
+    $('split').innerHTML = `No recorded token · ${observed.size} on the snapshot’s official watchlist · remaining eligible protocols: ${rankedGroup('off-list').size} off-list (TVL ≥ ${floor}) · ${rankedGroup('early').size} early (TVL &lt; ${floor}).<br>Exclude bridges, liquid staking/restaking, CEXs and wrapped, staked or exchange products identified by name. Nado Spot qualifies at $51.1M TVL. Binance staked ETH is excluded by category.`;
     var total = R.total_protocols;
     $('acctbar').innerHTML = R.accounting.map(function (g, i) {
       return '<i style="width:' + (g.count / total * 100).toFixed(2) + '%;background:' + BAR_COLORS[i % BAR_COLORS.length] + '" title="' + esc(g.label) + ' ' + g.count + '"></i>';
@@ -328,12 +329,15 @@
   function renderEvidence() {
     const newer = V.n_walk_forward, older = V.n - newer;
     $('sample').textContent = `${V.n_traded_total} priced → ${V.n_traded_total-V.n_no_date} dated → ${V.n} fitted`;
-    const terms = [[0,'Fixed cap/TVL multiple','Comparison baseline'],[1,'Size curve','Half of the deployed price'],[2,'Size + category','Rejected · newer-cohort error rises vs size'],[3,'Size + growth','Improves newer cohort, worsens leave-one-out'],[V.ladder.length-1,'Deployed blend','Size and size + growth, equally weighted in log space']];
-    $('prices').innerHTML = `<caption>Median fold error · lower is better</caption><tr><th>Price model</th><th>Leave one out<br>${V.n} peers</th><th>Older → newer<br>${older} → ${newer}</th></tr>` + terms.map(([i,name,note]) => `<tr><td><b>${name}</b><small>${note}</small></td><td>×${V.ladder[i].loo.toFixed(2)}</td><td>×${V.ladder[i].walk_forward.toFixed(2)}</td></tr>`).join('');
+    const terms = ['Fixed cap/TVL multiple','Size curve','Size + category','Size + growth'];
+    const blend = V.ladder.at(-1);
+    const score = (name, loo, wf) => `<tr><td>${name}</td><td>×${loo.toFixed(3)}</td><td>×${wf.toFixed(3)}</td></tr>`;
+    const cohort = (label, split) => `<tr><th>${label}</th><th>Leave one out</th><th>Newer · ${split}</th></tr>`;
+    $('prices').innerHTML = '<caption>Median fold error · lower is better</caption>' + cohort(`${V.n} fitted peers`, `${older} → ${newer}`) + terms.map((name,i) => score(name,V.ladder[i].loo,V.ladder[i].walk_forward)).join('') + score('Ridge 16 + Base',2.686,2.731) + score('Deployed 50/50 blend',blend.loo,blend.walk_forward) + cohort('All 95 dated · trim training only','66 → 29') + score('Ridge 16 + Base',2.870,3.385) + score('Deployed 50/50 blend',V.dated_loo_fold,V.dated_wf_fold);
     const hit = share => Math.round(share * newer) + '/' + newer;
-    $('bands').innerHTML = `Leave-one-out residuals from the older ${older} set band widths. Of ${newer} newer actual caps, <b>${hit(V.coverage_p25_p75_wf)}</b> fell in the middle 50% band and <b>${hit(V.coverage_p10_p90_wf)}</b> in the middle 80%.`;
-    $('calibration').textContent = `Board ranges use all ${V.n} for calibration. These tests also informed model selection.`;
-    $('probability').textContent = `Snapshot-day token status · ${O.n_walk_forward} newer peers · Brier ${O.walk_forward_brier.toFixed(3)} vs ${O.base_walk_forward_brier.toFixed(3)} constant probability.`;
+    $('bands').innerHTML = `Older ${older} leave-one-out residuals set band widths. Newer peers’ actual market caps inside each band: <b>${hit(V.coverage_p25_p75_wf)}</b> (50%) · <b>${hit(V.coverage_p10_p90_wf)}</b> (80%).`;
+    $('calibration').textContent = `Size and size + growth averaged in log space beat size alone on both tests. Ridge led on 92 but lost both gains on 95. Both sets informed selection. All ${V.n} calibrate board ranges.`;
+    $('probability').textContent = `Snapshot token status · ${O.n_walk_forward} newer · Brier ${O.walk_forward_brier.toFixed(3)} vs ${O.base_walk_forward_brier.toFixed(3)} constant.`;
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
     $('valuefit').textContent = 'Fitted: base ' + V.intercept.toFixed(4) + ' ± ' + V.intercept_se.toFixed(4) + ', ln(TVL / $100M) ' + V.slope_ln_tvl.toFixed(4) + ' ± ' + V.slope_se.toFixed(4) + (V.ensemble ? ', 7-day growth ' + V.coef_growth.toFixed(4) + ' ± ' + (V.coef_growth_se || 0).toFixed(4) + ' (half the growth fit\u2019s coefficient: the fitted value is the average of the size-only fit and the size+growth fit)' : '') +
       '. Fitted on ' + V.n + ' traded tokens with a listing date; ' + V.n_outliers_set_aside + ' extreme mcap/TVL ratios set aside, ' + V.n_no_date + ' without a date. Inside P25–P75: ' + Math.round(V.coverage_p25_p75_full * 100) + '% full fit.';
@@ -460,7 +464,9 @@
       const price = (days, share) => farmLedger(selected.implied_value_usd, selected.tvl_usd, selected.chains, state.ticket, days, share, state.tbill);
       const active = verdictFor(selected);
       const rate = l => signed(l.perHour) + '/h · ' + l.verdict;
-      pin.innerHTML = `<h2>Selected case · value #${selected.rank}</h2><h3>${esc(selected.name)} · ${active.verdict}</h3><p>${active.horizon} days · allocation − fees − capital cost</p><strong>${netEquation(active)} · ${signed(active.perHour)}/h</strong><hr><p>Half allocation · ${rate(price(active.horizon,state.drop/2))}</p><p>84 days · ${rate(price(84,state.drop))}</p><p>FARM requires ≥ $25/h.</p><hr><p>${preflightFor(selected)}</p><a href="#detail">Execution budget</a>`;
+      const margin = selected.slug === 'lofty' && active.verdict === 'FARM'
+        ? `<p>About ${cash(Number(active.net.toFixed(2)) - 25 * active.hours)} above budget over ${active.horizon} days brings net pay to the $25/h FARM threshold.</p>` : '';
+      pin.innerHTML = `<h2>Selected case · value #${selected.rank}</h2><h3>${esc(selected.name)} · ${active.verdict}</h3><p>${active.horizon} days · allocation − fees − capital cost</p><strong>${netEquation(active)} · ${signed(active.perHour)}/h</strong>${margin}<p>${preflightFor(selected)}</p><hr><p>Half allocation · ${rate(price(active.horizon,state.drop/2))}</p><p>84 days · ${rate(price(84,state.drop))}</p>${margin ? '' : '<p>FARM requires ≥ $25/h.</p>'}<a href="#detail">Execution budget</a>`;
     }
     renderDetail();
     var fTvl = rows.reduce(function (s, r) { return s + r.tvl_usd; }, 0);
@@ -538,7 +544,7 @@
   }
   function preflightFor(row) {
     const checks = {
-      lofty: 'Verify the property, wallet and holding period against published terms. Quote the resale spread and withdrawal first. Stop if a qualifying receipt or exit liquidity cannot be confirmed.',
+      lofty: 'Compare the resale spread and withdrawal quote with budgeted exit costs. Verify the property, wallet and holding period against published terms. Stop if a qualifying receipt or exit liquidity cannot be confirmed.',
       'figure-markets-prime': 'Verify whether supplying qualifies. If borrowing is required, quote borrow APR, approval, repayment and redemption. Stop if eligibility, collateral headroom or a funded exit is uncertain.',
       usdd: 'Verify collateral, mint eligibility and eligibility after repayment. Stop before funding if qualification is unconfirmed or debt cannot be closed within budget.'
     };
