@@ -484,10 +484,11 @@
     const millions = x => '$' + (x/1e6).toFixed(3) + 'M';
     var breakdown = [
       ['Base × TVL × growth', `${millions(factors[0])} × ${factors[1].toFixed(5)} × ${factors[2].toFixed(5)}`],
-      ['Conditional cap', fmtInt(row.fitted_value_usd)],
+      ['Cond. cap', fmtInt(row.fitted_value_usd)],
       ['× Peer odds', (row.launch_odds * 100).toFixed(4) + '%'],
+      ['Odds logit', row.odds_logit],
       ['Implied = fitted × odds', '<b>' + fmtInt(row.implied_value_usd) + '</b>'],
-      ['Implied P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
+      ['P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
     ];
     const plan = stepsFor(row);
     const steps = plan.map(text => '<li>' + esc(text) + '</li>').join('');
@@ -507,7 +508,7 @@
     d.innerHTML = '<header class="research"><button class="close" type="button" id="detailclose">Close</button><h3>Protocol research</h3><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2></header>' +
       '<p class="meta">Snapshot · ' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · Assumptions · ' + scenarioSummary() + '</p>' +
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic · size and growth</h3><table class="mini">' +
-      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age and category enter the status weight only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
+      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age/category affect odds only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
       <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Enter extra costs after verifying market, receipt and exit. Applies to this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other costs ($)'],['capital','Extra capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
     function trial() {

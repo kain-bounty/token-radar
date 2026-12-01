@@ -200,6 +200,7 @@ export interface BoardRow {
   implied_p25_usd: number;
   implied_p75_usd: number;
   launch_odds: number;
+  odds_logit: string;
   horizon_days: number;
   execution_status: string;
   budget_network: string;
@@ -791,7 +792,7 @@ function looShare(stats: CatStats, r: DatedRow, exclude: number, m: number): num
   return (e.t - removed + m * prior) / (e.n - exclude + m);
 }
 
-function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; predict: (r: DatedRow) => number } {
+function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; predict: (r: DatedRow) => number; logitParts: (r: DatedRow) => { logit: number; parts: number[] } } {
   const M = 10;
   // The peer set: dated protocols in categories that can launch a token.
   // Bridges, exchanges and liquid staking are out by construction (they are
@@ -920,6 +921,19 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
   for (const r of dated) r.catShare = looShare(finalFit.stats, r, finalFit.counts.get(r.p) ?? 0, M);
   const predict = predictWith(finalFit, terms);
   const beta = finalFit.beta;
+  /** The logit behind one row's odds, as its per-term contributions, so the
+   *  dashboard can show how the odds number is derived instead of bare. */
+  const logitParts = (r: DatedRow): { logit: number; parts: number[] } => {
+    const v = [1];
+    if (terms.includes('age')) v.push(r.lnAge);
+    if (terms.includes('age2')) v.push(r.lnAge * r.lnAge);
+    if (terms.includes('catShare')) v.push(looShare(finalFit.stats, r, finalFit.counts.get(r.p) ?? 0, M));
+    if (terms.includes('size')) v.push(r.lnTvl);
+    if (terms.includes('growth')) v.push(r.growth);
+    if (terms.includes('chains')) v.push(r.lnChains);
+    const parts = v.map((x, j) => x * beta[j]);
+    return { logit: parts.reduce((s, x) => s + x, 0), parts };
+  };
   const coefOf = (term: string): number => {
     if (!terms.includes(term)) return 0;
     let idx = 1; // after the intercept
@@ -975,7 +989,7 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
     base_called_right: Math.max(global, 1 - global),
     ladder,
   };
-  return { model, dated, predict };
+  return { model, dated, predict, logitParts };
 }
 
 // ---------------------------------------------------------------------------
@@ -1052,7 +1066,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
   );
 
   const { model: value, traded, looResid, predict: valuePredict } = fitValueModel(snap);
-  const { model: odds, predict: oddsPredict } = fitOddsModel(snap);
+  const { model: odds, predict: oddsPredict, logitParts: oddsLogitParts } = fitOddsModel(snap);
   const groups = accounting(snap);
   const wl = new Set(snap.watchlist);
 
@@ -1081,6 +1095,10 @@ export function buildBoard(snap: Snapshot): BoardResult {
       listedAt: p.listed_at ?? '',
     };
     const launchOdds = clamp(oddsPredict(dr), 0.01, 0.99);
+    const { logit: oddsLogitValue, parts: oddsParts } = oddsLogitParts(dr);
+    const oddsLabels = ['int', ...odds.terms_kept.map((t) => (t === 'catShare' ? 'share' : t))];
+    const fmtC = (c: number): string => { const s = c.toFixed(2); return s === '-0.00' ? '0.00' : s; };
+    const oddsLogit = `Logit ${fmtC(oddsLogitValue)} = ${oddsParts.map((c, j) => oddsLabels[j] + ' ' + fmtC(c)).join(' · ')} → ${(launchOdds * 100).toFixed(1)}%`;
     const implied = Math.max(1, Math.round(fitted * launchOdds));
     const horizonDays = horizonForRow(launchOdds);
     const plan = boardPlan({...p, implied_value_usd:implied, horizon_days:horizonDays});
@@ -1101,6 +1119,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
       implied_p25_usd: Math.max(1, Math.round(fitted * value.range_p25 * launchOdds)),
       implied_p75_usd: Math.max(1, Math.round(fitted * value.range_p75 * launchOdds)),
       launch_odds: launchOdds,
+      odds_logit: oddsLogit,
       horizon_days: horizonDays,
       ...plan,
     };
