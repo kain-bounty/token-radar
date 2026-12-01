@@ -452,7 +452,7 @@
       }
       var hz = forcedHorizon != null ? forcedHorizon : (state.horizonOverride !== null ? state.horizonOverride : horizonForRow(odds));
       var l = verdictFor({...row, implied_value_usd:imp,tvl_usd:tvl},hz,dropShare ?? state.drop,state.mode,ticket ?? state.ticket);
-      var stateNote = (pert && pert.tvl_usd < row.tvl_usd) ? 'Before entry: pause / while held: exit review' : '—';
+      var stateNote = (pert && pert.tvl_usd < row.tvl_usd) ? 'Pause pre-entry / exit review held' : '—';
       return { label: label, implied: imp, horizon: hz, net: l.net, perHour: l.perHour, verdict: l.verdict, state: stateNote };
     }
     var altTicket = state.ticket === 25000 ? 1000 : 25000;
@@ -464,7 +464,7 @@
       scenario('Ticket ' + fmtInt(altTicket), null, altTicket, null),
     ];
     if (horizonFor(row) !== 84) sc.push(scenario('Horizon fixed at 84 days', null, null, null, 84));
-    var html = '<h3 id="senshead">What moves it — ' + esc(row.name) + ' under stress' + (state.tab !== 'all' ? ' (' + state.tab + ' filter)' : '') + '</h3><table class="mini"><tr><th>Scenario</th><th>Implied</th><th>Horizon</th><th>Net</th><th>Net / hour</th><th>Verdict</th><th>State</th></tr>';
+    var html = '<h3 id="senshead">What moves it — ' + esc(row.name) + (state.tab !== 'all' ? ' (' + state.tab + ' filter)' : '') + '</h3><table class="mini"><tr><th>Scenario</th><th>Implied</th><th>Horizon</th><th>Net</th><th>Net / hour</th><th>Verdict</th><th>State</th></tr>';
     sc.forEach(function (s) {
       html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
@@ -474,7 +474,7 @@
   function netEquation(v) {
     return `${cash(v.drop)} − ${cash(v.gasAndFees)} − ${cash(v.capital)} = ${signed(v.net)}`;
   }
-  function netGridHtml(r,v){var h='<h3>Net by share × deposit</h3><table class="mini"><tr><th>Drop share</th><th>$1,000</th><th>$5,000</th><th>$25,000</th></tr>';[.05,.1,.2].forEach(function(d){h+='<tr><td>'+d*100+'%</td>';[1e3,5e3,25e3].forEach(function(t){var l=verdictFor(r,v.horizon,d,state.mode,t);h+='<td class="num"'+(d===state.drop&&t===state.ticket?' style="background:var(--mint);font-weight:700"':'')+'>'+signed(l.net)+'</td>';});h+='</tr>';});return h+'</table>';}
+  function netGridHtml(r,v){var h='<h3>Net by share</h3><table class="mini"><tr><th>Drop share</th><th>$1,000</th><th>$5,000</th><th>$25,000</th></tr>';[.05,.1,.2].forEach(function(d){h+='<tr><td>'+d*100+'%</td>';[1e3,5e3,25e3].forEach(function(t){var l=verdictFor(r,v.horizon,d,state.mode,t);h+='<td class="num"'+(d===state.drop&&t===state.ticket?' style="background:var(--mint);font-weight:700"':'')+'>'+signed(l.net)+'</td>';});h+='</tr>';});return h+'</table>';}
   function renderDetail() {
     var d = $('detail');
     var row = R.rows.find(function (r) { return r.slug === state.sel; });
@@ -505,10 +505,10 @@
     const weights = window.EVIDENCE.status.sensitivity[row.slug];
     const source = weights ? ` Zero-age / training-age average: ${weights.map(w => w.toFixed(3)+' · '+fmtInt(Math.round(factors.reduce((a,b)=>a*b)*w))).join(' / ')}.` : '';
     const wallet = `${fmtInt(row.implied_value_usd)} × ${percent(state.drop)} assumed allocation × (${fmtInt(state.ticket)} / ${fmtInt(row.tvl_usd)} TVL)${state.mode === 'linear' ? ` × ${Math.min(84,v.horizon)}/84` : ''} ≈ ${cash(v.drop)}`;
-    d.innerHTML = '<header class="research"><button class="close" type="button" id="detailclose">Close</button><h3>Protocol research</h3><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2></header>' +
+    d.innerHTML = '<header class="research"><button class="close" type="button" id="detailclose">Close</button><h3>Research</h3><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2></header>' +
       '<p class="meta">Snapshot · ' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · Assumptions · ' + scenarioSummary() + '</p>' +
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic · size and growth</h3><table class="mini">' +
-      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age/category affect odds only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
+      breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : row.change_7d>120 ? ' (capped at +120%)' : row.change_7d<-60 ? ' (capped at -60%)' : '')+'. Age/category affect odds only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
       <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Enter extra costs after verifying market, receipt and exit. Applies to this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other costs ($)'],['capital','Extra capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
     function trial() {
