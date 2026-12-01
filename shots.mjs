@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 const raw = mkdtempSync(join(tmpdir(), 'token-radar-captures-'));
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1440 } });
   await page.goto(pathToFileURL(join(process.cwd(), 'out/dashboard/index.html')).href);
   async function capture(name, anchor, items) {
     await page.locator(anchor).evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 12));
@@ -39,11 +39,11 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
     assert(statSync(dest).size <= 512 * 1024, name + ' exceeds cap');
     console.log(name, statSync(source).size, '→', statSync(dest).size, 'bytes, RGB verified');
   }
-  await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(3) .nm','#rows tr:nth-child(3) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability']);
+  await page.click('#validation summary');
+  await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(3) .nm','#rows tr:nth-child(3) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability','#oddsladder tr:nth-child(2)','#oddsladder tr:last-child']);
   await page.click('tr[data-slug="usdd"] .nm');
-  await page.setViewportSize({ width:1440, height:960 });
-  await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p']);
-  await page.setViewportSize({ width:1440, height:960 });
+  await page.getByText('Stress tests and break-even allocation', {exact:true}).click();
+  await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p','#senshead + table tr:last-child']);
   await page.click('#scenario'); await page.click('#reset');
   const farm = () => page.click('[data-tab="FARM"]');
   const lofty = () => page.click('tr[data-slug="lofty"] .nm');
@@ -59,7 +59,7 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   const hourly = rates.map(text => Number(text.match(/\+\$([\d,.]+)\/h/)[1].replaceAll(',', '')));
   assert.deepEqual(hourly, hourly.slice().sort((a,b) => b-a));
   await page.locator('#rows tr.sel').evaluate(el => el.scrollIntoView({block:'center'}));
-  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#decision','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#decision','#decision .ladder tr:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
   await page.click('[data-tab="all"]'); await page.click('#scenario');
   await page.fill('#q','a');
   const board = page.locator('.tablewrap');

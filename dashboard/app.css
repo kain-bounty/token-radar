@@ -2,8 +2,6 @@
   --bg: #f6f1e7; --panel: #fffdf7; --ink: #1c2430; --muted: #5d6b7a;
   --line: #e3dcc9; --accent: #0f766e; --accent-soft: #e6f2ef;
   --amber: #b45309; --amber-soft: #fdf3e3; --red: #b91c1c; --green: #15803d;
-  --bar1: #0f766e; --bar2: #65a30d; --bar3: #ca8a04; --bar4: #64748b;
-  --bar5: #94a3b8; --bar6: #b45309; --bar7: #7c3aed; --bar8: #dc2626; --bar9: #0ea5e9;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -39,8 +37,6 @@ table.ladder .tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-
 .controls input, .controls select, .controls button { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .controls input[type="search"] { min-width: 220px; }
 .controls button { cursor: pointer; }
-.check { color: var(--muted); font-size: 14px; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
-.check input { flex: none; margin: 0; }
 .ctlgroup { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .ctlgroup span { font-size: 12px; color: var(--muted); padding: 8px 6px 8px 10px; background: var(--panel); }
 .ctlgroup button { border: 0; border-radius: 0; padding: 8px 9px; background: var(--panel); }
@@ -92,9 +88,8 @@ summary {cursor:pointer;color:var(--accent);padding:5px 0;font-weight:600}
 #decision {align-self:end;border-left:4px solid var(--accent)}
 #decision h3 {font-size:23px}
 #decision hr {border:0;border-top:1px solid var(--line);margin:16px 0}
-#prices small {display:block;color:var(--muted)}
 #prices tr:last-child,.ledger {background:var(--accent-soft)}
-#prices caption {text-align:left;font-weight:600}
+table.ladder td:last-child,.ladder .tag {white-space:normal}
 #prices td {padding:2px 6px}
 #accounting {margin-bottom:12px}
 #board .tabs {margin-bottom:3px}
