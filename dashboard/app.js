@@ -306,10 +306,12 @@
   function renderTabs() {
     var counts = { all: R.rows.length, FARM: 0, MARGINAL: 0, SKIP: 0 };
     R.rows.forEach(function (r) { counts[verdictFor(r).verdict]++; });
-    const linear = R.rows.filter(r => verdictFor(r,horizonFor(r),state.drop,'linear').verdict === 'FARM').length;
+    const lin = r => verdictFor(r,horizonFor(r),state.drop,'linear');
+    const linear = R.rows.filter(r => lin(r).verdict === 'FARM').length;
+    const linearPositive = R.rows.filter(r => lin(r).net > 0).length;
     const metric = (label,value,note) => `<div><small>${label}</small><b>${value}</b><span>${note}</span></div>`;
     const compare = (a,b,n,s='') => `${a.toFixed(n)}${s} vs ${b.toFixed(n)}${s}`;
-    $('hero').innerHTML = metric('Candidates',`${R.ranked} of ${R.total_protocols}`,'protocols') + metric('Coverage',`${observed.size}/${official.size}`,'watchlist') + metric('Price error',compare(V.walk_forward_median_fold,V.flat_walk_forward_median_fold,2,'×'),'LOO '+compare(V.loo_median_fold,V.flat_loo_median_fold,2,'×')) + metric('Brier loss',compare(O.walk_forward_brier,O.base_walk_forward_brier,3),'LOO '+compare(O.loo_brier,O.base_loo_brier,3)) + metric('Farm',counts.FARM,`${state.mode} qualification`) + metric('Linear accrual',linear,'FARM');
+    $('hero').innerHTML = metric('Candidates',`${R.ranked} of ${R.total_protocols}`,'protocols') + metric('Coverage',`${observed.size}/${official.size}`,'watchlist') + metric('Price error',compare(V.walk_forward_median_fold,V.flat_walk_forward_median_fold,2,'×'),'LOO '+compare(V.loo_median_fold,V.flat_loo_median_fold,2,'×')) + metric('Brier loss',compare(O.walk_forward_brier,O.base_walk_forward_brier,3),'LOO '+compare(O.loo_brier,O.base_loo_brier,3)) + metric('Farm',counts.FARM,`${state.mode} qualification`) + metric('Linear positive',linearPositive,'net > $0');
     $('viewtitle').textContent = state.tab === 'all' ? 'Protocol rankings' : 'Opportunity explorer';
     $('kept').textContent = [V,O].map((m,i)=>`${i?'odds':'value'} ${m.ladder.filter(x=>x.kept).length} of ${m.ladder.length-1}`).join(' · ')+' kept';
     $('planstats').textContent = counts.all + ' plans · ' + (counts.FARM + counts.MARGINAL) + ' positive net · ' + counts.FARM + ' earn ≥ $25/h · ' + linear + ' with linear accrual';
