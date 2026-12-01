@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { boardPlan } from './lib/model.ts';
 import { checkPlan } from './verify-ledger.mjs';
 
 function parseCSV(text) {
@@ -35,6 +36,12 @@ try {
     await page.waitForSelector('#rows tr');
     return page.locator('#checks .down').allTextContents();
   }
+  const disk = JSON.parse(readFileSync(process.argv[2] || 'out/board.json'));
+  const baseline = new Map(disk.rows.map(row => [row.slug,row]));
+  function sameSteps(expected, actual, slug, output) {
+    assert.equal(actual.length,expected.length,`${slug} ${output} step count`);
+    expected.forEach((text,i) => assert.equal(actual[i],text,`${slug} ${output} step ${i+1}`));
+  }
   assert.deepEqual(await fixture(''),[]);
   const dollars = await fixture('RADAR.rows[0].implied_value_usd++;');
   for (const text of ['exact dollars','sum','checksum']) assert(dollars.some(s=>s.includes(text)));
@@ -60,8 +67,20 @@ try {
     assert.equal(controls.ticket_usd,ticket); assert.equal(controls.drop_share,share); assert.equal(controls.horizon_days_override,horizon);
     assert.equal(rows.length,211); assert.equal(csv.length,rows.length);
     assert(csv[0].name.includes(', "quoted"'));
+    const details = await page.evaluate(() => {
+      const plans = {};
+      for (const row of window.RADAR.rows) {
+        document.querySelector(`[data-slug="${CSS.escape(row.slug)}"] .nm`).click();
+        plans[row.slug] = Array.from(document.querySelectorAll('.plan li'),li => li.textContent);
+      }
+      document.querySelector('[data-slug="lofty"] .nm').click();
+      return plans;
+    });
     const defaultDays = new Map(JSON.parse(readFileSync('out/board.json')).rows.map(r=>[r.slug,r.horizon_days]));
     for (const [i,row] of rows.entries()) {
+      if (ticket === 5000 && horizon === null && share === .10) sameSteps(baseline.get(row.slug).farm_steps,details[row.slug],row.slug,'detail vs board');
+      sameSteps(details[row.slug],row.farm_steps,row.slug,'JSON vs detail');
+      sameSteps(details[row.slug],JSON.parse(csv[i].farm_steps),row.slug,'CSV vs detail');
       const l = checkPlan(row,ticket,share,.04);
       assert.equal(row.horizon_days,horizon ?? defaultDays.get(row.slug));
       for (const [key,n] of Object.entries({gas_and_fees_usd:l.gasAndFeesUsd,capital_charge_usd:l.capitalChargeUsd,expected_drop_usd:l.expectedDropUsd,hours:l.hours,net_usd:l.netUsd,net_per_hour_usd:l.netPerHourUsd})) assert.equal(row[key],+n.toFixed(2));
@@ -76,7 +95,7 @@ try {
     assert(shown.includes(rateText));
     const tableRow = page.locator('tr[data-slug="lofty"]');
     assert.equal(await tableRow.locator('.verdict + .sub2').textContent(), netText + ' net · ' + rateText);
-    assert.equal(await page.locator('.plan li').count(), 8);
+    assert.equal(await page.locator('.plan li').count(), 9);
     assert.equal(await page.locator('#phases tr').count(), 6);
     if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
     if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% assumed allocation')); }
@@ -91,6 +110,10 @@ try {
   assert.equal(await page.locator('th[aria-sort="descending"] button').getAttribute('data-key'),'implied');
   assert.equal(await board.evaluate(el => el.scrollTop), 0);
   assert.equal(await page.locator('#rows tr').first().getAttribute('data-slug'), 'usdd');
+  await page.selectOption('#chain','Ethereum');
+  const secondary = page.locator('[data-slug="usdd"]');
+  assert.match(await secondary.innerText(),/Budget assumption: Tron/);
+  await page.selectOption('#chain','');
   await page.fill('#q', 'no-matching-protocol');
   assert.deepEqual(parseCSV(await download('csv')), []);
   assert.deepEqual(JSON.parse(await download('json')).rows, []);
@@ -137,7 +160,19 @@ try {
   await page.click('[data-slug="lofty"] .nm');
   assert.match(await page.locator('.ledger').innerText(),/23.89\/h · MARGINAL/);
   const exported = async () => JSON.parse(await download('json')).rows.find(r=>r.slug==='lofty');
-  assert.equal((await exported()).net_per_hour_usd,23.89);
+  async function checkLoftyScenario(stored,verdict,rate) {
+    const csv = parseCSV(await download('csv')).find(r=>r.slug==='lofty');
+    const json = await exported();
+    for (const record of [stored,csv,json]) {
+      assert.equal(record.verdict,verdict);
+      assert.equal(+record.net_per_hour_usd,rate);
+    }
+    sameSteps(stored.farm_steps,json.farm_steps,'lofty','JSON');
+    sameSteps(stored.farm_steps,JSON.parse(csv.farm_steps),'lofty','CSV');
+    sameSteps(stored.farm_steps,await page.locator('.plan li').allTextContents(),'lofty','detail');
+    assert((await page.locator('.ledger').innerText()).includes(`${rate < 0 ? '−' : '+'}$${Math.abs(rate).toFixed(2)}/h · ${verdict}`));
+  }
+  await checkLoftyScenario(disk.scenarios.lofty.fee_5,'MARGINAL',23.89);
   assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').verdict,'MARGINAL');
   await page.click('#ticketctl [data-v="25000"]');
   assert.equal((await exported()).net_per_hour_usd,142.88);
@@ -145,10 +180,14 @@ try {
   assert.equal((await exported()).net_per_hour_usd,23.89);
   await page.click('#modectl [data-v="linear"]');
   assert.match(await page.locator('#tabs').innerText(),/Farm 0\s*Marginal 44\s*Skip 167/);
-  assert.equal((await exported()).net_per_hour_usd,-5.64);
+  await checkLoftyScenario(disk.scenarios.lofty.linear,'SKIP',-5.64);
   assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.64');
   await page.click('#modectl [data-v="full"]');
   assert.equal((await exported()).net_per_hour_usd,23.89);
+  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.fill('#quote-minutes','10');
+  await page.click('#applyquote');
+  await checkLoftyScenario(boardPlan(baseline.get('lofty'),'full',[0,5,0,10]),'MARGINAL',21.90);
   await page.click('#reset');
   await page.click('#modectl [data-v="linear"]');
   await page.click('#modectl [data-v="full"]');

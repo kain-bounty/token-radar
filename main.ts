@@ -15,7 +15,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildBoard, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardIssue, boardPlan, buildBoard, dataScript, parseSnapshot } from './lib/model.ts';
+import { executionEngine } from './lib/execution.js';
 import { buildEvidence } from './lib/evidence.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
@@ -51,7 +52,9 @@ if (issues.length) {
 }
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows })}\n`);
+const lofty = rows.find(r => r.slug === 'lofty');
+const scenarios = lofty ? { lofty: { fee_5: boardPlan(lofty,'full',[0,5,0,0]), linear: boardPlan(lofty,'linear') } } : {};
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows, scenarios })}\n`);
 writeFileSync(join(out, 'data.js'), dataScript(data));
 writeFileSync(join(out, 'evidence.js'), `window.EVIDENCE = ${JSON.stringify(buildEvidence(snapshot,data))};\n`);
 
@@ -71,6 +74,8 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+writeFileSync(join(out, 'dashboard/execution.js'), `window.execution = (${executionEngine.toString()})();\n`);
+dashFiles.push('execution.js');
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);

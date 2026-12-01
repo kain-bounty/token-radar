@@ -50,6 +50,8 @@
 // The dashboard refits both models in the browser from the data embedded in data.js
 // and recomputes the board, so the judge can check the model instead of trusting it.
 
+import { execution } from './execution.js';
+
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
   slug: string;
@@ -199,29 +201,17 @@ export interface BoardRow {
   implied_p75_usd: number;
   launch_odds: number;
   horizon_days: number;
+  execution_status: string;
+  budget_network: string;
+  qualification: string;
+  incremental_quote: number[];
+  verdict: Verdict['verdict'];
+  net_per_hour_usd: number;
   farm_steps: string[];
 }
 
 /** The dashboard's compact view of one row, carrying its farm plan so the page and the board agree. */
-export interface RadarRow {
-  rank: number;
-  slug: string;
-  name: string;
-  category: string | null;
-  chains: string[];
-  tvl_usd: number;
-  change_7d: number | null;
-  listed_at: string | null;
-  age_days: number | null;
-  group: 'watchlist' | 'off-list' | 'early';
-  implied_value_usd: number;
-  fitted_value_usd: number;
-  implied_p25_usd: number;
-  implied_p75_usd: number;
-  launch_odds: number;
-  horizon_days: number;
-  farm_steps: string[];
-}
+export type RadarRow = BoardRow;
 
 /** Everything the dashboard needs: the board, both models, the accounting, and the
  *  raw data to refit both models in the browser and recompute the board. */
@@ -982,60 +972,6 @@ function fitOddsModel(snap: Snapshot): { model: OddsModel; dated: DatedRow[]; pr
 // Farm plans: a dated timeline with an exact dollar cost and minutes per step
 // ---------------------------------------------------------------------------
 
-/** Gas per transaction in USD, by the protocol's first chain. */
-function gasPerTx(chain: string): number {
-  if (chain === 'Ethereum') return 3.2;
-  if (chain === 'Bitcoin') return 1.5;
-  if (chain === 'Solana') return 0.02;
-  if (['Base', 'Arbitrum', 'Optimism', 'zkSync Era', 'Linea', 'Polygon', 'Binance', 'Avalanche', 'Mantle', 'Ink', 'Unichain', 'Corn', 'Katana', 'Monad', 'Arc', 'Tempo', 'Stellar', 'Ripple', 'Tron', 'Hyperliquid L1', 'Flare', 'Proton', 'Canton', 'RISE', 'Ronin', 'Bittensor'].includes(chain)) return 0.1;
-  return 0.5;
-}
-
-const fmtUsd = (x: number): string => {
-  if (x >= 1e9) return '$' + (x / 1e9).toFixed(2) + 'B';
-  if (x >= 1e6) return '$' + (x / 1e6).toFixed(1) + 'M';
-  if (x >= 1e3) return '$' + (x / 1e3).toFixed(1) + 'K';
-  if (x >= 100) return '$' + x.toFixed(0);
-  if (x >= 1) return '$' + x.toFixed(2);
-  return '$' + x.toFixed(2);
-};
-const percent = (x: number): string => Number((x * 100).toFixed(1)) + '%';
-const fmtInt = (x: number): string => '$' + Math.round(x).toLocaleString('en-US');
-
-/** The qualifying action for a category, with the ticket in it. */
-function categoryAction(p: SnapshotProtocol, ticket: number): string {
-  const n = p.name;
-  const c = p.category ?? '';
-  const chain = p.chains[0] ?? 'Ethereum';
-  const T = fmtInt(ticket);
-  switch (c) {
-    case 'Risk Curators':
-    case 'Onchain Capital Allocator':
-      return `Deposit ${T} into a ${n} vault on ${chain} and keep the shares`;
-    case 'Dexs':
-      return `Swap ${T} of USDC for the pool token on ${n} (${chain}) and add it to the pool`;
-    case 'Lending':
-    case 'Collateral Markets':
-      return `Supply ${T} of USDC to ${n} on ${chain} and keep the position open`;
-    case 'CDP':
-    case 'CDP Manager':
-      return `Lock ${T} of verified collateral on ${n} (${chain}); mint within its collateral limit`;
-    case 'Yield Aggregator':
-    case 'Yield':
-      return `Deposit ${T} into the ${n} vault on ${chain}`;
-    case 'RWA':
-      return `Buy ${T} of the tokenised asset on ${n} (${chain})`;
-    case 'Prediction Market':
-      return `Place ${T} across ${n} markets on ${chain} and hold the positions`;
-    case 'Derivatives':
-      return `Open a ${T} position on ${n} (${chain})`;
-    case 'Liquid Staking':
-      return `Stake ${T} of ETH with ${n} on ${chain} and hold the receipt token`;
-    default:
-      return `Use ${n} on ${chain} with ${T} and keep the position`;
-  }
-}
-
 /** The per-ticket verdict economics. Exported so the dashboard recomputes it live. */
 export interface Verdict {
   expected_drop_usd: number;
@@ -1073,19 +1009,8 @@ export interface FarmLedger {
 }
 
 export function farmLedger(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): FarmLedger {
-  const weeks = Math.max(1, Math.round(horizonDays / 7));
-  const gasEach = gasPerTx(chains[0] ?? 'Ethereum');
-  const txCount = 7 + weeks;
-  const gasUsd = txCount * gasEach;
-  const feesUsd = 2 * 0.001 * ticket;
-  const gasAndFeesUsd = gasUsd + feesUsd;
-  const capitalChargeUsd = ticket * tbill * (horizonDays / 365);
-  const hours = (90 + 10 * weeks) / 60;
-  const expectedDropUsd = dropShare * implied * (ticket / Math.max(1, tvl));
-  const netUsd = expectedDropUsd - gasAndFeesUsd - capitalChargeUsd;
-  const netPerHourUsd = netUsd / hours;
-  const verdict: FarmLedger['verdict'] = netPerHourUsd >= FARM_HOURLY_BAR ? 'FARM' : netUsd > 0 ? 'MARGINAL' : 'SKIP';
-  return { weeks, txCount, gasUsd, feesUsd, gasAndFeesUsd, capitalChargeUsd, hours, expectedDropUsd, netUsd, netPerHourUsd, verdict };
+  const l = execution.ledger(implied,tvl,chains,ticket,horizonDays,dropShare,tbill,'full');
+  return { weeks:l.weeks, txCount:l.txCount, gasUsd:l.gas, feesUsd:l.fees, gasAndFeesUsd:l.gasAndFees, capitalChargeUsd:l.capital, hours:l.hours, expectedDropUsd:l.drop, netUsd:l.net, netPerHourUsd:l.perHour, verdict:l.verdict };
 }
 
 export function verdictFor(implied: number, tvl: number, chains: string[], ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): Verdict {
@@ -1093,72 +1018,11 @@ export function verdictFor(implied: number, tvl: number, chains: string[], ticke
   return { expected_drop_usd: l.expectedDropUsd, gas_and_fees_usd: l.gasAndFeesUsd, capital_charge_usd: l.capitalChargeUsd, net_usd: l.netUsd, hours: l.hours, net_per_hour_usd: l.netPerHourUsd, verdict: l.verdict };
 }
 
-/** The nine farm steps for a protocol, as a dated timeline with exact costs.
- * Every step's cost and time comes from farmLedger, so the steps sum to the
- * budget: gas is (7 + weeks) transactions, fees are 0.1% in and 0.1% out,
- * time is 90 minutes plus 10 a week. The two diligence steps and the claim
- * bookmark are work, so their minutes are in the total. */
-function farmSteps(p: SnapshotProtocol, implied: number, ticket = DEFAULT_TICKET, horizonDays = 84, dropShare = DEFAULT_DROP_SHARE, tbill = DEFAULT_TBILL): FarmStep[] {
-  const l = farmLedger(implied, p.tvl_usd, p.chains, ticket, horizonDays, dropShare, tbill);
-  const chain = p.chains[0] ?? 'Ethereum';
-  const gas = gasPerTx(chain);
-  const weeks = l.weeks;
-  const sharePct = ((ticket / Math.max(1, p.tvl_usd)) * 100).toFixed(4);
-  const cash = (n: number) => (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2);
-  const cdp = ['CDP','CDP Manager'].includes(p.category ?? '');
-  const steps: FarmStep[] = [
-    {
-      text: `Day −1: ${cdp ? 'Verify eligible collateral, minimum collateral ratio, maximum mint, required debt repayment and collateral redemption. Stop if any prerequisite fails.' : 'Verify access, audit, qualifying action and exit terms. Stop if any is unavailable.'}`,
-      cost: 'no fee',
-      time: '15 minutes',
-    },
-    {
-      text: `Day 0: Check the 30-day TVL chart. Pause entry after a 20% drawdown.`,
-      cost: 'no fee',
-      time: '10 minutes',
-    },
-    {
-      text: `Day 0: Fund ${fmtInt(ticket)} on ${chain}; allow five funding transactions at ${fmtUsd(gas)} each. Confirm withdrawal fees before funding.`,
-      cost: `${fmtUsd(5 * gas)} of gas`,
-      time: '15 minutes',
-    },
-    {
-      text: `Day 0: Bookmark official claim terms. A short interaction may fail to qualify after exit. A successful claim costs another ${fmtUsd(gas)} in gas.`,
-      cost: 'no fee',
-      time: '10 minutes',
-    },
-    {
-      text: `Day 1: ${categoryAction(p, ticket)}. Budget assumes one entry transaction; price any separate approval, swap or mint before entry.`,
-      cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
-      time: '20 minutes',
-    },
-    {
-      text: `Weekly x${weeks}: Check balance, eligibility and TVL on ${p.name}; take one qualifying action. ${cdp ? 'Check collateral ratio and accrued debt.' : 'Record the receipt.'}`,
-      cost: `${fmtUsd(gas)} of gas a week`,
-      time: '10 minutes a week',
-    },
-    {
-      text: `While held: Review exit after a 30% TVL fall, exploit or recorded token. Early exit uses the redemption budget and ends future checks.`,
-      cost: 'no fee to check',
-      time: 'no time',
-    },
-    {
-      text: `Day ${horizonDays}: ${cdp ? 'Repay debt to release collateral. Quote any interest separately and verify that repayment and redemption can be batched.' : 'Redeem or close the position.'} Budget ends in the wallet after one exit transaction. Each extra transaction adds ${fmtUsd(gas)}; a 0.3% sale discount adds ${fmtUsd(0.003*ticket)}.`,
-      cost: `${fmtUsd(gas + 0.001 * ticket)} of gas and fees`,
-      time: '20 minutes',
-    },
-    {
-      text: `Budget: ${cash(l.gasAndFeesUsd)} gas and fees (${l.txCount} transactions) + ${cash(l.capitalChargeUsd)} capital charge (${percent(tbill)} a year) on ${fmtInt(ticket)} for ${horizonDays} days, ${l.hours.toFixed(1)} h of work, against an expected drop of ${cash(l.expectedDropUsd)} (${percent(dropShare)} of ${fmtUsd(implied)} for a ${sharePct}% share of the pool). Net ${l.netUsd >= 0 ? '+' : ''}${cash(l.netUsd)}, ${l.netPerHourUsd >= 0 ? '+' : ''}${cash(l.netPerHourUsd)} an hour. Verdict: ${l.verdict}.`,
-      cost: `${cash(l.gasAndFeesUsd + l.capitalChargeUsd)} all-in`,
-      time: `${l.hours.toFixed(1)} hours`,
-    },
-  ];
-  return steps;
+export function boardPlan(row: Pick<BoardRow,'name'|'category'|'chains'|'tvl_usd'|'implied_value_usd'|'horizon_days'>, mode = 'full', quote = [0,0,0,0]) {
+  const l = execution.ledger(row.implied_value_usd,row.tvl_usd,row.chains,DEFAULT_TICKET,row.horizon_days,DEFAULT_DROP_SHARE,DEFAULT_TBILL,mode,quote);
+  return { execution_status:'STOP pending verification', budget_network:row.chains[0] || 'Ethereum', qualification:mode, incremental_quote:quote, verdict:l.verdict, net_per_hour_usd:+l.perHour.toFixed(2), farm_steps:execution.steps(row,DEFAULT_TICKET,DEFAULT_DROP_SHARE,DEFAULT_TBILL,l,quote) };
 }
 
-const stepText = (s: FarmStep): string => `${s.text} Cost: ${s.cost}. Time: ${s.time}.`;
-
-// ---------------------------------------------------------------------------
 // Board builder
 // ---------------------------------------------------------------------------
 
@@ -1209,7 +1073,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
     const launchOdds = clamp(oddsPredict(dr), 0.01, 0.99);
     const implied = Math.max(1, Math.round(fitted * launchOdds));
     const horizonDays = horizonForRow(launchOdds);
-    const steps = farmSteps(p, implied, DEFAULT_TICKET, horizonDays);
+    const plan = boardPlan({...p, implied_value_usd:implied, horizon_days:horizonDays});
     const group: BoardRow['group'] = wl.has(p.slug) ? 'watchlist' : p.tvl_usd >= snap.floor_usd ? 'off-list' : 'early';
     return {
       rank: 0,
@@ -1228,7 +1092,7 @@ export function buildBoard(snap: Snapshot): BoardResult {
       implied_p75_usd: Math.max(1, Math.round(fitted * value.range_p75 * launchOdds)),
       launch_odds: launchOdds,
       horizon_days: horizonDays,
-      farm_steps: steps.map(stepText),
+      ...plan,
     };
   });
   rows.sort((a, b) => b.implied_value_usd - a.implied_value_usd || a.slug.localeCompare(b.slug));
