@@ -91,6 +91,9 @@ td .sub2 { display: block; font-size: 12px; color: var(--muted); font-weight: 40
 .detail table.mini th, .detail table.mini td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
 .detail table.mini th:first-child, .detail table.mini td:first-child { text-align: left; }
 .detail table.mini th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+#senshead + table td { padding:4px 8px; }
+.tabline { display:flex; align-items:center; flex-wrap:wrap; gap:14px; }
+#planstats { color:var(--muted); font-size:14px; }
 .detail ol.plan { margin: 0; padding-left: 22px; font-size: 14px; }
 .detail ol.plan li { margin-bottom: 8px; }
 .detail ol.plan b { color: var(--accent); }

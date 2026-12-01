@@ -139,6 +139,9 @@ export interface ValueModel {
   coverage_p10_p90_full: number;
   coverage_p25_p75_wf: number;
   coverage_p10_p90_wf: number;
+  wf_p75_fold: number;
+  dated_loo_fold: number;
+  dated_wf_fold: number;
 }
 
 /** The fitted odds model: coefficients, ladder and Brier validation. The ladder's
@@ -690,12 +693,10 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
 
   // Leave-one-out residuals give the P25-P75 and P10-P90 range multipliers.
   // Each fold refits both fits and averages them, as the board does.
-  const looResid: number[] = [];
-  for (let i = 0; i < traded.length; i++) {
-    const rest = traded.filter((_, j) => j !== i);
-    const pred = ensPredict(rest);
-    looResid.push(traded[i].lnMcap - pred(traded[i]));
-  }
+  const looResiduals = (rows: TradedRow[]) => rows.map((row, i) =>
+    row.lnMcap - ensPredict(rows.filter((_, j) => j !== i))(row));
+  const looResid = looResiduals(traded);
+  const olderResid = looResiduals(wfTrain);
   const r25 = quantile(looResid, 0.25);
   const r75 = quantile(looResid, 0.75);
   const r10 = quantile(looResid, 0.10);
@@ -708,6 +709,18 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     return inside / rows.length;
   };
   const wfPred = ensPredict(wfTrain);
+  const olderBandCoverage = (lo: number, hi: number) =>
+    cover(quantile(olderResid, lo), quantile(olderResid, hi), wfTest, wfPred);
+
+  // Population sensitivity: trim each training fold and score every dated test row.
+  const allDated = allTraded.filter(r => r.listedAt).sort((a,b) => a.listedAt!.localeCompare(b.listedAt!));
+  const trimmedFit = (rows: TradedRow[]) => {
+    const ratios = rows.map(r => r.lnMcap - r.lnTvl);
+    const center = median(ratios);
+    const radius = 2.5 * Math.sqrt(mean(ratios.map(x => (x - center) ** 2)));
+    return ensPredict(rows.filter((_, i) => Math.abs(ratios[i] - center) <= radius));
+  };
+  const sensitivityCut = Math.floor(allDated.length * 0.7);
 
   const model: ValueModel = {
     terms_kept: terms,
@@ -738,8 +751,11 @@ function fitValueModel(snap: Snapshot): { model: ValueModel; traded: TradedRow[]
     range_p90: Math.exp(r90),
     coverage_p25_p75_full: cover(r25, r75, traded, predict),
     coverage_p10_p90_full: cover(r10, r90, traded, predict),
-    coverage_p25_p75_wf: cover(r25, r75, wfTest, wfPred),
-    coverage_p10_p90_wf: cover(r10, r90, wfTest, wfPred),
+    coverage_p25_p75_wf: olderBandCoverage(.25, .75),
+    coverage_p10_p90_wf: olderBandCoverage(.10, .90),
+    wf_p75_fold: quantile(wfTest.map(r => Math.exp(Math.abs(r.lnMcap - wfPred(r)))), .75),
+    dated_loo_fold: median(allDated.map((r, i) => Math.exp(Math.abs(r.lnMcap - trimmedFit(allDated.filter((_, j) => i !== j))(r))))),
+    dated_wf_fold: foldMiss(allDated.slice(sensitivityCut), trimmedFit(allDated.slice(0, sensitivityCut))),
   };
   void catVals;
   return { model, traded, looResid, predict };

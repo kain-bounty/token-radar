@@ -87,7 +87,10 @@ const dossier = JSON.parse(Buffer.from(packed).toString('utf8'));
 for (const name of dashFiles) {
   if (!dossier.text.includes(readFileSync(join(out, 'dashboard', name), 'utf8'))) throw new Error(`Incomplete dashboard source: ${name}`);
 }
-if (dossier.images[dossier.cover]?.name !== '1-filtered.png') throw new Error('Expected filtered cover');
+const imageOrder = dossier.images.map((image: { name: string }) => image.name).join(',');
+if (dossier.cover !== 0 || imageOrder !== '1-board.png,2-detail.png,3-filtered.png') {
+  throw new Error(`Unexpected dossier cover or image order: ${dossier.cover}, ${imageOrder}`);
+}
 writeFileSync(join(out, 'dossier.json'), packed);
 console.log(`Dossier: ${Buffer.byteLength(dossier.text)} text bytes, ${packed.length} total bytes`);
 

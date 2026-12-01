@@ -284,7 +284,7 @@
     $('modeltag').textContent = 'Offline refit · ' + R.model;
     const top = R.rows[0];
     const millions = x => '$' + (x / 1e6).toFixed(3) + 'M';
-    $('coverline').innerHTML = '<h2>Listing-cohort validation</h2>Older ' + (V.n-V.n_walk_forward) + ' price newer ' + V.n_walk_forward + ' · median miss <b>×' + V.walk_forward_median_fold.toFixed(2) + '</b> vs ×' + V.flat_walk_forward_median_fold.toFixed(2) + ' flat · leave-one-out ×' + V.loo_median_fold.toFixed(2);
+    $('coverline').innerHTML = '<h2>Listing-cohort validation</h2>Older ' + (V.n-V.n_walk_forward) + ' price newer ' + V.n_walk_forward + ' · median miss <b>×' + V.walk_forward_median_fold.toFixed(2) + '</b> vs ×' + V.flat_walk_forward_median_fold.toFixed(2) + ' flat · leave-one-out ×' + V.loo_median_fold.toFixed(2) + '<br>Token-status Brier · newer ' + O.n_walk_forward + ': <b>' + O.walk_forward_brier.toFixed(3) + '</b> vs ' + O.base_walk_forward_brier.toFixed(3) + ' constant';
     $('formula').innerHTML = '<h2>Conditional cap × snapshot-day odds</h2>' + esc(top.name) + ' · ' + millions(top.fitted_value_usd) + ' × ' + (100*top.launch_odds).toFixed(4) + '% ≈ <b>' + millions(top.implied_value_usd) + '</b>';
     function counts(days) {
       const n = {FARM:0, MARGINAL:0, SKIP:0};
@@ -330,11 +330,12 @@
     $('oddsn').textContent = O.n;
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV');
     $('oddsfit').textContent = 'Final leave-one-out Brier ' + O.loo_brier.toFixed(3) + ' vs constant-rate ' + O.base_loo_brier.toFixed(6) + '. Walk-forward ' + O.walk_forward_brier.toFixed(3) + ' vs ' + O.base_walk_forward_brier.toFixed(3) + '. Full-fit accuracy ' + (100*O.full_fit_accuracy).toFixed(2) + '%; walk-forward accuracy ' + (100*O.walk_forward_called_right).toFixed(2) + '% on ' + O.n_walk_forward + '. Odds describe recorded token status on the snapshot day.';
-    var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Newer 28 · common calibrated band</th></tr>';
-    rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + Math.round(V.coverage_p25_p75_wf * 100) + '%</td></tr>';
-    rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_full * 100) + '%</td><td class="num">' + Math.round(V.coverage_p10_p90_wf * 100) + '%</td></tr>';
+    var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Newer cohort · older calibration</th></tr>';
+    const hits = share => Math.round(share * V.n_walk_forward) + '/' + V.n_walk_forward + ' (' + (100 * share).toFixed(1) + '%)';
+    rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + hits(V.coverage_p25_p75_wf) + '</td></tr>';
+    rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_full * 100) + '%</td><td class="num">' + hits(V.coverage_p10_p90_wf) + '</td></tr>';
     $('rangeladder').innerHTML = rt;
-    $('rangenote').textContent = 'Band widths use all 92 LOO residuals. Newer centers use only the older fit. Multipliers: P25–P75 ×' + V.range_p25.toFixed(2) + '–×' + V.range_p75.toFixed(2) + ', P10–P90 ×' + V.range_p10.toFixed(2) + '–×' + V.range_p90.toFixed(2) + '. The range is printed on every row; the model never claims a point value. Coverage is measured on the same tokens the range was set from, so it checks calibration, not an independent test.';
+    $('rangenote').textContent = 'Deployed model: each older token supplies one held-out log(actual / predicted cap). Their 25/75 and 10/90 percentiles bound predictions from the older fit for the newer cohort. Newer upper-quartile miss ×' + V.wf_p75_fold.toFixed(2) + '. Board ranges use all fitted tokens for calibration. Across all 95 dated tokens, trimming only training folds, median miss is ×' + V.dated_loo_fold.toFixed(3) + ' LOO and ×' + V.dated_wf_fold.toFixed(3) + ' on 66→29. Candidate comparisons reuse these cohorts: ridge 16 plus Base scored ×2.686/2.731 on 92 and ×2.870/3.385 on 95 (LOO/cohort; round 7 review).';
     renderScatter();
   }
   function renderScatter() {
@@ -386,6 +387,7 @@
     });
   }
   function sortedRows(rows) {
+    if (state.sortKey === 'hourly') return rows.slice().sort((a,b) => state.sortDir * (verdictFor(a).perHour - verdictFor(b).perHour));
     var col = null;
     COLS.forEach(function (c) { if (c.key === state.sortKey) col = c; });
     if (!col || !col.sort) return rows;
@@ -395,6 +397,7 @@
   function renderTabs() {
     var counts = { all: R.rows.length, FARM: 0, MARGINAL: 0, SKIP: 0 };
     R.rows.forEach(function (r) { counts[verdictFor(r).verdict]++; });
+    $('planstats').textContent = counts.all + ' plans · ' + (counts.FARM + counts.MARGINAL) + ' positive net · ' + counts.FARM + ' earn ≥ $25/h';
     $('tabs').innerHTML =
       '<button type="button" data-tab="all" aria-pressed="' + (state.tab === 'all') + '">All ' + counts.all + '</button>' +
       '<button type="button" data-tab="FARM" aria-pressed="' + (state.tab === 'FARM') + '">Farm ' + counts.FARM + '</button>' +
@@ -406,6 +409,12 @@
   }
   function renderTable() {
     $('theadrow').innerHTML = COLS.map(function (c) {
+      if (c.key === 'verdict') {
+        const active = ['verdict','hourly'].includes(state.sortKey);
+        const direction = state.sortDir === 1 ? 'ascending' : 'descending';
+        const button = (key, label) => '<button data-key="' + key + '">' + label + (state.sortKey === key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '') + '</button>';
+        return '<th aria-sort="' + (active ? direction : 'none') + '">Verdict · ' + button('verdict','net $') + ' · ' + button('hourly','net / hour') + '</th>';
+      }
       var arrow = state.sortKey === c.key ? (state.sortDir === 1 ? ' ▲' : ' ▼') : '';
       if (!c.sort) return '<th>' + esc(c.label) + '</th>';
       return '<th aria-sort="' + (arrow ? (state.sortDir === 1 ? 'ascending' : 'descending') : 'none') + '"><button data-key="' + c.key + '">' + esc(c.label) + arrow + '</button></th>';
@@ -510,22 +519,28 @@
     if (!row) { d.hidden = true; return; }
     var v = verdictFor(row);
     var breakdown = [
-      ['Fitted market cap from TVL', fmtUsd(row.fitted_value_usd) + ' · log(mcap) = ' + V.intercept.toFixed(3) + ' + ' + V.slope_ln_tvl.toFixed(3) + ' ln(TVL/$100M)' + (V.ensemble ? ' + ' + V.coef_growth.toFixed(3) + ' growth' : '')],
-      ['Launch odds — share of similar peers that record a token on the snapshot day', Math.round(row.launch_odds * 100) + '%'],
-      ['Implied value = fitted × odds', '<b>' + fmtUsd(row.implied_value_usd) + '</b>'],
+      ['Fitted market cap from TVL', fmtInt(row.fitted_value_usd) + ' · log(mcap) = ' + V.intercept.toFixed(3) + ' + ' + V.slope_ln_tvl.toFixed(3) + ' ln(TVL/$100M)' + (V.ensemble ? ' + ' + V.coef_growth.toFixed(3) + ' growth' : '')],
+      ['Launch odds — share of similar peers that record a token on the snapshot day', (row.launch_odds * 100).toFixed(4) + '%'],
+      ['Implied value = fitted × odds', '<b>' + fmtInt(row.implied_value_usd) + '</b>'],
       ['Implied range, P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
     ];
     var steps = farmStepsLive(row).slice(0,-1).map(function (s) {
       return '<li>' + esc(s.text) + (s.cost ? ' <b>Cost: ' + esc(s.cost) + '</b>' : '') + (s.time ? ' <b>Time: ' + esc(s.time) + '</b>' : '') + '</li>';
     }).join('');
     const peers = R.refit_traded.slice().sort((a,b) => Math.abs(Math.log(a.tvl/row.tvl_usd)) - Math.abs(Math.log(b.tvl/row.tvl_usd))).slice(0,3);
+    const checks = {
+      lofty: 'Confirm the specific property, wallet and holding period qualify under published terms. Quote purchase, resale spread and withdrawal costs before entry. Stop if resale liquidity or a qualifying receipt cannot be verified.',
+      'figure-markets-prime': 'Check whether supplying alone qualifies. If borrowing is required, quote the borrow APR over the selected horizon plus approval, repayment and redemption fees. Stop if eligibility, collateral headroom or a funded exit cannot be confirmed.',
+      usdd: 'Check whether the collateral type and mint qualify, and whether points survive repayment. Quote approval, mint interest through repayment and redemption fees. Stop before entry if debt cannot be closed within the budget or qualification is unverified.'
+    };
+    const preflight = checks[row.slug] ? '<p class="fitline"><b>Before funding.</b> ' + checks[row.slug] + ' Charge extra costs and time against modeled net before applying the $25/h threshold.</p>' : '';
     const ledger = [['Expected drop',cash(v.drop)],['Gas and fees',cash(v.gasAndFees)],['Capital cost',cash(v.capital)],['Net',signed(v.net)],['Net / hour',signed(v.perHour)+'/h']];
     d.innerHTML = '<button class="close" type="button" id="detailclose">Close</button><h2>' + esc(row.name) + ' · #' + row.rank + ' by implied value · ' + v.verdict + ' at ' + fmtInt(state.ticket) + ' / ' + v.horizon + ' days</h2>' +
       '<p class="meta">' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · ' + percent(state.drop) + ' drop share · ' + percent(state.tbill) + ' T-bill</p>' +
       '<div class="ledger">' + ledger.map(([k,n]) => '<div>'+k+'<strong>'+n+'</strong></div>').join('') + '</div><div class="detailgrid"><section><h3>Valuation</h3><table class="mini">' +
       breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + '</table><h3>Drop share for net zero</h3><strong>' + (100 * state.drop * (v.gasAndFees+v.capital)/v.drop).toFixed(2) + '%</strong> at ' + fmtInt(state.ticket) + breakEvenHtml(row,v) + '</section>' +
-      '<section><h3>Execution budget · ' + v.txCount + ' transactions · ' + Math.round(v.hours*60) + ' minutes</h3><ol class="plan">' + steps + '</ol></section></div>' + sensitivityHtml(row);
+      '<section><h3>Execution budget · ' + v.txCount + ' transactions · ' + Math.round(v.hours*60) + ' minutes</h3>' + preflight + '<ol class="plan">' + steps + '</ol></section></div>' + sensitivityHtml(row);
     d.hidden = false;
     $('detailclose').addEventListener('click', function () { state.sel = null; renderTable(); });
 

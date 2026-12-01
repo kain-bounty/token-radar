@@ -19,8 +19,9 @@ Implied value = launch value × launch odds.
 - **Launch odds**: logistic regression on 447 dated peers in categories that
   can launch a token, with age, age², the category's token share, size and
   growth. Leave-one-out Brier 0.191, walk-forward 0.182.
-- **Ranges**: P25–P75 covers 52% full fit / 54% walk-forward (stated
-  50%); P10–P90 covers 80% / 79% (stated 80%).
+- **Ranges** use signed leave-one-out log residuals. Calibrating on the older
+  64 covers 13/28 newer caps (46.4%) at P25–P75 and 22/28 (78.6%) at
+  P10–P90. The board uses all 92 for its published ranges.
 
 The board ranks 211 pre-token protocols (40/40 watchlist), total implied
 $961.1M. Farm verdicts: 30 FARM / 64 MARGINAL / 117 SKIP, each with an
