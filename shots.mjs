@@ -21,6 +21,19 @@ try {
       });
       assert(visible, `${name}: clipped ${selector}`);
     }
+    if (anchor !== '#detail') {
+      const ranks = await page.locator('.board').evaluate(table => {
+        const top = table.tHead.getBoundingClientRect().bottom;
+        const bottom = Math.min(innerHeight,table.parentElement.getBoundingClientRect().bottom - 1);
+        return [...table.tBodies[0].rows].flatMap(row => {
+          const r = row.getBoundingClientRect();
+          if (Math.min(r.bottom,bottom) - Math.max(r.top,top) < 1) return [];
+          if (r.top < top-1 || r.bottom > bottom+1) throw Error('Partial row: '+row.textContent);
+          return Number(row.cells[0].textContent);
+        });
+      });
+      assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [121,109,97,91,50,110,47,115,119,136,25,98,159,53,118,141,55,88,20,114]);
+    }
     const source = join(raw, name), dest = join('screenshots', name);
     await page.screenshot({ path: source });
     execFileSync('python3', ['-c', `
@@ -39,11 +52,11 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
     assert(statSync(dest).size <= 512 * 1024, name + ' exceeds cap');
     console.log(name, statSync(source).size, '→', statSync(dest).size, 'bytes, RGB verified');
   }
-  await page.click('#validation summary');
-  await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(3) .nm','#rows tr:nth-child(3) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability','#oddsladder tr:nth-child(2)','#oddsladder tr:last-child']);
+  assert(await page.locator('#validation details').first().getAttribute('open') !== null);
+  await capture('1-board.png', '.head', ['h1','#coverage','#split','#checks','#controlline','#scenario','#rows tr:nth-child(1) td:last-child','#rows tr:nth-child(15) .nm','#rows tr:nth-child(15) td:last-child','[aria-sort="descending"]','#prices tr:last-child','#bands','#probability','#oddsladder tr:nth-child(2)','#oddsladder tr:last-child']);
   await page.click('tr[data-slug="usdd"] .nm');
   await page.getByText('Stress tests and break-even allocation', {exact:true}).click();
-  await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p','#senshead + table tr:last-child']);
+  await capture('2-detail.png', '#detail', ['#detail h2','#wallet','.ledger','.detailgrid table:nth-of-type(2) tr:last-child','#phases tr:last-child','#phases + p','#senshead + table tr:last-child','.fitline']);
   await page.click('#scenario'); await page.click('#reset');
   const farm = () => page.click('[data-tab="FARM"]');
   const lofty = () => page.click('tr[data-slug="lofty"] .nm');
@@ -58,8 +71,18 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   const rates = await page.locator('#rows .verdict + .sub2').allTextContents();
   const hourly = rates.map(text => Number(text.match(/\+\$([\d,.]+)\/h/)[1].replaceAll(',', '')));
   assert.deepEqual(hourly, hourly.slice().sort((a,b) => b-a));
-  await page.locator('#rows tr.sel').evaluate(el => el.scrollIntoView({block:'center'}));
-  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#decision','#decision .ladder tr:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  const result = page.locator('#matrix output');
+  for (const [name,value,expected] of [['fee','5','+$23.89/h · MARGINAL'],['share','50','+$7.26/h · MARGINAL'],['days','84','+$1.55/h · MARGINAL · 210 active minutes']]) {
+    await page.fill(`#matrix [name=${name}]`,value);
+    assert((await result.innerText()).includes(expected));
+    await page.click('#matrix button');
+    assert((await result.innerText()).includes('+$26.61/h · FARM · 110 active minutes'));
+  }
+  await page.check('#matrix [name=linear]');
+  assert((await result.innerText()).includes('−$5.64/h · SKIP'));
+  await page.click('#matrix button');
+  assert.equal(await page.locator('#decision .ladder').nth(1).locator('tr').first().innerText(),'Granite\t+$52.44/h');
+  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#matrix output','#decision .ladder:last-child tr:last-child','#rows tr:nth-child(11) .nm','#rows tr:nth-child(30) td:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
   await page.click('[data-tab="all"]'); await page.click('#scenario');
   await page.fill('#q','a');
   const board = page.locator('.tablewrap');
