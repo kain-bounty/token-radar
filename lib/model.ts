@@ -1097,8 +1097,10 @@ export function buildBoard(snap: Snapshot): BoardResult {
     const launchOdds = clamp(oddsPredict(dr), 0.01, 0.99);
     const { logit: oddsLogitValue, parts: oddsParts } = oddsLogitParts(dr);
     const oddsLabels = ['int', ...odds.terms_kept.map((t) => (t === 'catShare' ? 'share' : t))];
-    const fmtC = (c: number): string => { const s = c.toFixed(2); return s === '-0.00' ? '0.00' : s; };
-    const oddsLogit = `Logit ${fmtC(oddsLogitValue)} = ${oddsParts.map((c, j) => oddsLabels[j] + ' ' + fmtC(c)).join(' · ')} → ${(launchOdds * 100).toFixed(1)}%`;
+    const rawOdds = oddsPredict(dr);
+    const bound = rawOdds < 0.01 ? 'floor' : rawOdds > 0.99 ? 'cap' : '';
+    const fmtC = (c: number): string => { const s = c.toFixed(3); return s === '-0.000' ? '0.000' : s; };
+    const oddsLogit = `Logit ${fmtC(oddsLogitValue)} = ${oddsParts.map((c, j) => oddsLabels[j] + ' ' + fmtC(c)).join(' · ')} → ${(rawOdds * 100).toFixed(1)}%${bound ? ` (${bound} ${(launchOdds * 100).toFixed(1)}%)` : ''}`;
     const implied = Math.max(1, Math.round(fitted * launchOdds));
     const horizonDays = horizonForRow(launchOdds);
     const plan = boardPlan({...p, implied_value_usd:implied, horizon_days:horizonDays});
