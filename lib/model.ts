@@ -314,7 +314,7 @@ export function ols(X: number[][], y: number[], ridge = 0): number[] {
 
 /** Logistic regression by iteratively reweighted least squares, with a small ridge
  *  on every coefficient except the intercept for stability. */
-function fitLogistic(X: number[][], y: number[], ridge = 1e-4): number[] {
+export function fitLogistic(X: number[][], y: number[], ridge = 1e-4): number[] {
   const p = X[0].length;
   let beta = new Array(p).fill(0);
   for (let iter = 0; iter < 25; iter++) {
@@ -359,14 +359,14 @@ export const hasToken = (p: SnapshotProtocol): boolean =>
   (p.mcap_usd ?? 0) > 0 || p.gecko_id !== null || p.symbol !== null;
 
 const AS_OF = new Date('2026-11-14T00:00:00Z');
-const ageDays = (p: SnapshotProtocol): number | null =>
+export const ageDays = (p: SnapshotProtocol): number | null =>
   p.listed_at ? Math.max(0, Math.round((AS_OF.getTime() - new Date(p.listed_at + 'T00:00:00Z').getTime()) / 86400000)) : null;
 /** 7-day TVL change as a fraction (the snapshot stores it in per cent). */
-const growthFrac = (p: SnapshotProtocol): number =>
+export const growthFrac = (p: SnapshotProtocol): number =>
   clamp((p.change_7d ?? 0) / 100, -0.6, 1.2);
 
 /** Categories that are a wrapped, staked or bridged product by construction. */
-const WRAP_CATEGORIES = new Set([
+export const WRAP_CATEGORIES = new Set([
   'Bridge', 'Canonical Bridge', 'Cross Chain Bridge',
   'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX',
 ]);

@@ -31,7 +31,7 @@ table.ladder .tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-
 .tag.kept { background: var(--accent-soft); color: var(--accent); }
 .tag.no { background: #f1f5f9; color: var(--muted); }
 .fitline { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
-#scatter svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+.spread:has(#decision:not([hidden])) .tablewrap { max-height: 79vh; }
 .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .tabs button { border: 1px solid var(--line); background: var(--panel); border-radius: 20px; padding: 6px 14px; font-size: 14px; cursor: pointer; color: var(--ink); }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }

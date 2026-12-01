@@ -1,5 +1,7 @@
 import { median, ols, quantile, type Snapshot, type RadarData } from './model.ts';
 
+import { statusEvidence } from './status-evidence.ts';
+
 // Frozen replay: dated order (snapshot order breaks ties), outer index modulo 5.
 // The challenger must improve both inner median fold errors to replace the blend.
 export function buildEvidence(snapshot: Snapshot, data: RadarData) {
@@ -51,5 +53,5 @@ export function buildEvidence(snapshot: Snapshot, data: RadarData) {
   const records = snapshot.protocols.filter(p => !buckets.get(p.slug)!.key.startsWith('ranked-')).map(p => ({
     name:p.name, slug:p.slug, cap:p.mcap_usd, reason:(p.mcap_usd ?? 0) > 0 ? kept.has(p.slug) ? 'Price training peer' : p.listed_at ? 'Price exclusion · extreme cap/TVL' : 'Price exclusion · missing date' : buckets.get(p.slug)!.label
   }));
-  return {records, fitted:evaluate(fitted,false), dated:evaluate(dated,true)};
+  return {records, status:statusEvidence(snapshot,data), fitted:evaluate(fitted,false), dated:evaluate(dated,true)};
 }

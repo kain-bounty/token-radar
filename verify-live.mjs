@@ -77,7 +77,7 @@ try {
     const tableRow = page.locator('tr[data-slug="lofty"]');
     assert.equal(await tableRow.locator('.verdict + .sub2').textContent(), netText + ' net · ' + rateText);
     assert.equal(await page.locator('.plan li').count(), 8);
-    assert.equal(await page.locator('#phases tr').count(), 5);
+    assert.equal(await page.locator('#phases tr').count(), 6);
     if (net !== undefined) { assert.equal(lofty.net_usd,net); assert.equal(lofty.net_per_hour_usd,rate); }
     if (share === .035) { assert.equal(lofty.expected_drop_usd,24.84); assert((await page.locator('#detail').innerText()).includes('3.5% assumed allocation')); }
     if (horizon === 84 && ticket === 5000) assert.match(await page.locator('#controlline').innerText(),/30 \/ 64 \/ 117 · fixed 84 days 8 \/ 50 \/ 153/);
@@ -99,8 +99,14 @@ try {
   assert.match(await page.locator('#detail').innerText(),/listing date unavailable/);
   await page.fill('#q','aera');
   await page.click('[data-slug="aera-v3"] .nm');
+  assert.equal(await page.locator('#rows summary').count(),2);
+  const related = page.locator('[data-slug="aera-v2"] summary');
+  await related.click();
+  const links = await page.locator('[data-slug="aera-v2"] details').innerText();
+  for (const label of ['#49 aera-v3','#76 aera-v2','$5,676,412','$3,813,955','$9,490,367']) assert(links.includes(label));
+  await related.click();
+  assert.equal(await page.locator('#rows tr.sel').getAttribute('data-slug'),'aera-v3');
   const family = await page.locator('#detail').innerText();
-  for (const label of ['#49 aera-v3','#76 aera-v2','$9,490,367']) assert(family.includes(label));
   const evidence = page.locator('details').filter({has:page.locator('#peerquery')});
   await evidence.locator('summary').click();
   for (const [name,reason] of [['Across','Price training peer'],['Binance staked ETH','Out · liquid staking']]) {
@@ -122,6 +128,37 @@ try {
   await page.getByText('Apply trial and exit quotes',{exact:true}).click();
   await page.fill('#quote-fees','5');
   assert.match(await page.locator('#quoted').innerText(),/\+\$43\.79 net · \+\$23\.89\/h/);
-  console.log('Evidence search, filter return, version pair, zero-age flag, linear accrual and quote ledger passed');
+  await page.click('#applyquote');
+  assert.match(await page.locator('#notice').innerText(),/MARGINAL.*23.89.*removed from FARM/);
+  assert.equal(await page.locator('#rows tr').count(),29);
+  assert(!(await download('csv')).includes('lofty'));
+  assert(!(JSON.parse(await download('json')).rows.some(r=>r.slug==='lofty')));
+  await page.click('[data-tab="all"]');
+  await page.click('[data-slug="lofty"] .nm');
+  assert.match(await page.locator('.ledger').innerText(),/23.89\/h · MARGINAL/);
+  const exported = async () => JSON.parse(await download('json')).rows.find(r=>r.slug==='lofty');
+  assert.equal((await exported()).net_per_hour_usd,23.89);
+  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').verdict,'MARGINAL');
+  await page.click('#ticketctl [data-v="25000"]');
+  assert.equal((await exported()).net_per_hour_usd,142.88);
+  await page.click('#ticketctl [data-v="5000"]');
+  assert.equal((await exported()).net_per_hour_usd,23.89);
+  await page.click('#modectl [data-v="linear"]');
+  assert.match(await page.locator('#tabs').innerText(),/Farm 0\s*Marginal 44\s*Skip 167/);
+  assert.equal((await exported()).net_per_hour_usd,-5.64);
+  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.64');
+  await page.click('#modectl [data-v="full"]');
+  assert.equal((await exported()).net_per_hour_usd,23.89);
+  await page.click('#reset');
+  await page.click('#modectl [data-v="linear"]');
+  await page.click('#modectl [data-v="full"]');
+  assert.match(await page.locator('#tabs').innerText(),/Farm 30\s*Marginal 64\s*Skip 117/);
+  for (const r of JSON.parse(readFileSync('out/board.json')).rows.filter(r=>r.age_days==null || r.change_7d==null)) {
+    await page.fill('#q',r.slug); await page.click('#rows .nm');
+    const text = await page.locator('#detail').innerText();
+    assert(text.includes('Zero-age / training-age average'));
+    assert(text.includes(r.age_days==null ? 'substituted 0 days' : 'substituted 0%'));
+  }
+  console.log('Aera, nine missing inputs, 30/64/117 → 0/44/167, Lofty $5 → MARGINAL $23.89/h, filtered CSV/JSON and quote isolation passed');
   console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');
 } finally { await browser.close(); }
