@@ -258,7 +258,7 @@
     $('rangenote').textContent = 'Older-peer LOO residuals calibrate newer caps. Newer upper-quartile miss ×' + V.wf_p75_fold.toFixed(2) + '. Board ranges use all fitted tokens. Across 95 dated tokens, trimming training only, median miss ×' + V.dated_loo_fold.toFixed(3) + ' LOO and ×' + V.dated_wf_fold.toFixed(3) + ' on 66→29.';
   }
 
-  function planVerb(c){return /Dex/.test(c)?'Pool':/Risk|Yield|Allocator/.test(c)?'Vault':/Lend|Collateral/.test(c)?'Lending':/CDP/.test(c)?'Mint':c==='RWA'?'Buy asset':/Prediction|Deriv/.test(c)?'Position':/Liquid Staking/.test(c)?'Stake':'Verify';}
+  function planVerb(c){return /Dex/.test(c)?'Pool':/CDP|Stablecoin/.test(c)?'Mint':/Risk|Yield|Allocator|Manag/.test(c)?'Vault':/Lend|Collateral/.test(c)?'Lending':c==='RWA'?'Buy asset':/Prediction|Deriv|Basis/.test(c)?'Position':/Stak|BTC/.test(c)?'Stake':'Verify';}
   var COLS = [
     { key: 'rank', label: '# · Range', sort: function (a, b) { return a.rank - b.rank; } },
     { key: 'name', label: 'Protocol', sort: function (a, b) { return a.name.localeCompare(b.name); } },
@@ -466,7 +466,7 @@
     sc.forEach(function (s) {
       html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
-    html += '</table><p class="fitline">Lower TVL increases the wallet share, but the drawdown rule triggers an exit review.</p>';
+    html += '</table><p class="fitline">Lower TVL lifts the wallet share, but the drawdown rule triggers an exit review.</p>';
     return html;
   }
   function netEquation(v) {
