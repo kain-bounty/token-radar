@@ -26,13 +26,14 @@ try {
         const top = table.tHead.getBoundingClientRect().bottom;
         const bottom = Math.min(innerHeight,table.parentElement.getBoundingClientRect().bottom - 1);
         return [...table.tBodies[0].rows].flatMap(row => {
+          if (row.classList.contains('gap')) return [];
           const r = row.getBoundingClientRect();
           if (Math.min(r.bottom,bottom) - Math.max(r.top,top) < 1) return [];
           if (r.top < top-1 || r.bottom > bottom+1) throw Error('Partial row: '+row.textContent);
           return Number(row.cells[0].childNodes[0].textContent);
         });
       });
-      assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [68,79,99,117,94,39,87,64,144,122,112,146,85,56,26,72,132,59,20,127]);
+      assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [88,93,97,76,68,79,99,117,94,39,20,127,169,58]);
     }
     const source = join(raw, name), dest = join('screenshots', name);
     await page.screenshot({ path: source });
@@ -81,8 +82,8 @@ assert Image.open(sys.argv[2]).convert('RGB').tobytes() == pixels
   await page.check('#matrix [name=linear]');
   assert((await result.innerText()).includes('−$5.49/h · SKIP'));
   await page.click('#matrix button');
-  assert.equal(await page.locator('#decision .ladder').nth(1).locator('tr').first().innerText(),'Agni Finance\t+$70.09/h');
-  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#matrix output','#decision .ladder:last-child tr:last-child','#rows tr:nth-child(11) .nm','#rows tr:nth-child(24) td:last-child','#rows tr:has(+ tr.sel) .nm','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
+  assert.equal(await page.locator('#decision .ladder').nth(1).locator('tr').first().innerText(),'MetalX Swap\t+$121.94/h');
+  await capture('3-filtered.png', '#board', ['[data-tab="FARM"]','#count','#scenario','[aria-sort="descending"]','#matrix output','#decision .ladder:last-child tr:last-child','#rows tr:nth-child(10) .nm','#rows tr:nth-child(15) td:last-child','#rows tr.gap','#rows tr.sel .nm','#rows tr.sel + tr .nm']);
   await page.click('[data-tab="all"]'); await page.click('#scenario');
   await page.fill('#q','a');
   const board = page.locator('.tablewrap');
