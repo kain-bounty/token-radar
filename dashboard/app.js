@@ -197,7 +197,7 @@
   const BAR_COLORS = ['#006756','#008c78','#51af9e','#203449','#5a7084','#a97728','#c4923f','#d8a446','#efd399'];
   function renderAccounting() {
     const subtotal = prefix => R.accounting.filter(g => g.key.startsWith(prefix)).reduce((n,g) => n + g.slugs.length, 0);
-    $('coverage').textContent = `${R.total_protocols} protocols = ${R.rows.length} candidates + ${subtotal('token-')} recorded (${V.n_traded_total} priced / ${subtotal('token-no-cap')} no usable cap) + ${subtotal('out-')} exclusions`;
+    $('coverage').textContent = `${R.total_protocols} protocols = ${R.rows.length} candidates + ${subtotal('token-')} recorded (${V.n_traded_total} priced / ${subtotal('token-no-cap')} token recorded, no usable cap) + ${subtotal('out-')} exclusions`;
     const floor = fmtUsd(R.floor_usd);
     $('split').innerHTML = `No recorded token · ${observed.size} on the snapshot’s official watchlist · remaining: ${rankedGroup('off-list').size} off-list (TVL ≥ ${floor}) · ${rankedGroup('early').size} early (TVL &lt; ${floor}).<br>Exclude bridges, liquid staking/restaking, CEXs and wrapped, staked or exchange products by name. Nado Spot qualifies at $51.1M.`;
     var total = R.total_protocols;
