@@ -45,6 +45,21 @@ const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
 
 const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
 const { rows, data } = buildBoard(snapshot);
+
+/** Bootstrap rank ranges (Phase 2 joint refits, 500 draws): attached to the board
+ *  rows and the dashboard data so the board can show each row's rank range.
+ *  Values and verdicts are untouched; the board checksum hashes slug + implied
+ *  value only, so it does not move. */
+const rangeRows = readFileSync(join(here, 'lib/rank-ranges.csv'), 'utf8').trim().split('\n').slice(1);
+const rankRanges = new Map<string, [number, number]>();
+for (const line of rangeRows) {
+  const [slug, lo, hi] = line.split(',');
+  rankRanges.set(slug!, [+lo!, +hi!]);
+}
+for (const r of [...rows, ...data.rows]) {
+  const rr = rankRanges.get(r.slug);
+  if (rr) { (r as unknown as { rank_min: number; rank_max: number }).rank_min = rr[0]; (r as unknown as { rank_min: number; rank_max: number }).rank_max = rr[1]; }
+}
 const issues = boardIssue(rows, snapshot);
 if (issues.length) {
   process.stderr.write(`token radar: the model wrote a board the gate refuses:\n${issues.map((i) => `  - ${i}`).join('\n')}\n`);

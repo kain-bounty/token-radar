@@ -195,7 +195,7 @@
       R.rows.forEach(r => n[verdictFor(r,days || r.horizon_days).verdict]++);
       return Object.values(n).join(' / ');
     }
-    $('controlline').textContent = 'FARM / MARGINAL / SKIP at ' + fmtInt(state.ticket) + ' · per protocol ' + counts(null) + ' · fixed 84 days ' + counts(84) + ' · all plans STOP pending verification';
+    $('controlline').textContent = 'FARM / MARGINAL / SKIP at ' + fmtInt(state.ticket) + ' · per row ' + counts(null) + ' · fixed 84 days ' + counts(84) + ' · all plans STOP pending verification';
   }
   const BAR_COLORS = ['#006756','#008c78','#51af9e','#203449','#5a7084','#a97728','#c4923f','#d8a446','#efd399'];
   function renderAccounting() {
@@ -223,7 +223,7 @@
     ];
     $('checks').innerHTML = checks.filter((c,i) => ![1,7].includes(i) || c.includes('class="down"')).join(' · ');
     const coefficients = (names,beta) => names.map((name,i) => `${name} ${beta[i].toFixed(4)}`).join(' · ');
-    $('audit').innerHTML = checks.join(' · ') + '<br>Value refit · ' + coefficients(['intercept','log TVL','growth'],vBeta) + '<br>Odds refit · ' + coefficients(['intercept',...O.terms_kept],oBeta);
+    $('audit').innerHTML = checks.join(' · ') + '<br>Value · ' + coefficients(['intercept','log TVL','growth'],vBeta) + '<br>Odds · ' + coefficients(['intercept',...O.terms_kept],oBeta);
   }
   function ladderRows(ladder, fmt, cvLabel, signs) {
     var out = '<tr><th>Term, added in order</th><th>' + cvLabel + '</th><th>Newer</th><th>Decision</th>' + (signs ? '<th title="Sign agreement in 100 fixed-model bootstrap refits">Sign holds</th>' : '') + '</tr>';
@@ -242,30 +242,31 @@
     $('comparison').innerHTML = cohort(`${fitted.n} fitted peers`, `${older} → ${newer}`) + score('Ridge 16 + Base',...fitted.ridge) + score('Deployed blend',blend.loo,blend.walk_forward) + cohort(`${dated.n} dated · trim training only`,`${dated.cut} → ${dated.n-dated.cut}`) + score('Ridge 16 + Base',...dated.ridge) + score('Deployed blend',V.dated_loo_fold,V.dated_wf_fold);
     const pair = (label,loo,wf) => `<tr><td>${label}</td><td>×${loo.toFixed(2)}</td><td>×${wf.toFixed(2)}</td></tr>`;
     $('prices').innerHTML = cohort(`${fitted.n} peers`,`${older} → ${newer}`) + pair('Flat cap/TVL',V.flat_loo_median_fold,V.flat_walk_forward_median_fold) + pair('Deployed blend',blend.loo,blend.walk_forward);
-    $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · upper-quartile miss ×${dated.tail.toFixed(2)}. Printed range: ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
-    $('calibration').textContent = `Same-sample rule: compare models within each cohort. The 95-peer replay trims training only and scores every newer peer. Five outer folds: nested ×${dated.nested.toFixed(3)}, fixed blend ×${dated.fixed.toFixed(3)}. Ridge chosen ${dated.choices.filter(Boolean).length}/5.`;
-    $('probability').textContent = 'Peer status probability weights the ranking by snapshot-day token records. Future issuance is unobserved.';
+    $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · tail miss ×${dated.tail.toFixed(2)}. Range (all 128 priced): ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
+    $('calibration').textContent = `Same-sample rule: compare within each cohort. 95-peer replay trims training only. Five outer folds: nested ×${dated.nested.toFixed(3)}, fixed blend ×${dated.fixed.toFixed(3)}. Ridge chosen ${dated.choices.filter(Boolean).length}/5.`;
+    $('probability').textContent = 'Record behind the odds (447 dated): 0–1 yr 128 · 34% recorded a token; 1–2 yr 141 · 43%; 2–3 yr 78 · 63%; 3+ yr 100 · 88%. Future issuance is unobserved.';
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV',checksum==='f7eea8f8' ? [null,87,100,100,100,100] : null);
     const status = window.EVIDENCE.status;
     const pairText = xs => xs.map(x => x.toFixed(5)).join(' / ');
-    $('oddsfit').textContent = 'Five / seven terms (+ log chain count and Base), Brier: ' + ['ten','recent','category','primaryChain'].map(k => k+' '+pairText([status[k].five,status[k].seven])).join(' · ') + `. Nested / fixed five ${pairText([status.nested,status.fixed])}. Top ten: ${status.topSeven.filter(s=>!status.topFive.includes(s)).join(', ')} enter; ${status.topFive.filter(s=>!status.topSeven.includes(s)).join(', ')} leave. Default FARM flips: ${status.farmFlips.join(', ')}. Masked date, zero / training ages: ` + ['ten-fold','newer 135','undated 71'].map((k,i) => k+' '+pairText(status.masked[i])).join(' · ');
+    $('oddsfit').textContent = '5 / 7 terms (+ log chains, Base), Brier: ' + ['ten','recent','category','primaryChain'].map(k => k+' '+pairText([status[k].five,status[k].seven])).join(' · ') + `. Nested / fixed 5 ${pairText([status.nested,status.fixed])}. Top 10: ${status.topSeven.filter(s=>!status.topFive.includes(s)).join(', ')} enter; ${status.topFive.filter(s=>!status.topSeven.includes(s)).join(', ')} leave. FARM flips: ${status.farmFlips.join(', ')}. Masked date: ` + ['ten-fold','newer 135','undated 71'].map((k,i) => k+' '+pairText(status.masked[i])).join(' · ');
     var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Newer cohort · older calibration</th></tr>';
     const hits = share => Math.round(share * V.n_walk_forward) + '/' + V.n_walk_forward + ' (' + (100 * share).toFixed(1) + '%)';
     rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + hits(V.coverage_p25_p75_wf) + '</td></tr>';
     rt += '<tr><td>inside P10–P90, stated 80%</td><td class="num">' + Math.round(V.coverage_p10_p90_full * 100) + '%</td><td class="num">' + hits(V.coverage_p10_p90_wf) + '</td></tr>';
     $('rangeladder').innerHTML = rt;
-    $('rangenote').textContent = 'Older-peer LOO residuals calibrate newer caps. Newer upper-quartile miss ×' + V.wf_p75_fold.toFixed(2) + '. Board ranges use all fitted tokens for calibration. Across all 95 dated tokens, trimming only training folds, median miss is ×' + V.dated_loo_fold.toFixed(3) + ' LOO and ×' + V.dated_wf_fold.toFixed(3) + ' on 66→29.';
+    $('rangenote').textContent = 'Older-peer LOO residuals calibrate newer caps. Newer upper-quartile miss ×' + V.wf_p75_fold.toFixed(2) + '. Board ranges use all fitted tokens. Across 95 dated tokens, trimming training only, median miss ×' + V.dated_loo_fold.toFixed(3) + ' LOO and ×' + V.dated_wf_fold.toFixed(3) + ' on 66→29.';
   }
 
+  function planVerb(c){return /Dex/.test(c)?'Pool':/Risk|Yield|Allocator/.test(c)?'Vault':/Lend|Collateral/.test(c)?'Lending':/CDP/.test(c)?'Mint':c==='RWA'?'Buy asset':/Prediction|Deriv/.test(c)?'Position':/Liquid Staking/.test(c)?'Stake':'Verify';}
   var COLS = [
-    { key: 'rank', label: '#', sort: function (a, b) { return a.rank - b.rank; } },
+    { key: 'rank', label: '# · Range', sort: function (a, b) { return a.rank - b.rank; } },
     { key: 'name', label: 'Protocol', sort: function (a, b) { return a.name.localeCompare(b.name); } },
     { key: 'fitted', label: 'Conditional cap', sort: (a,b) => a.fitted_value_usd - b.fitted_value_usd },
     { key: 'odds', label: 'Peer status probability', sort: (a,b) => a.launch_odds - b.launch_odds },
     { key: 'implied', label: 'Implied value · P25–P75', sort: function (a, b) { return a.implied_value_usd - b.implied_value_usd; } },
     { key: 'verdict', label: 'Verdict · net dollars · net / hour', sort: function (a, b) { return verdictFor(a).net - verdictFor(b).net; } },
-
+    { key: 'plan', label: 'Farm plan', sort: null },
   ];
   function filteredRows() {
     var q = state.q.trim().toLowerCase();
@@ -310,7 +311,7 @@
     const linear = R.rows.filter(r => verdictFor(r,horizonFor(r),state.drop,'linear').verdict === 'FARM').length;
     const metric = (label,value,note) => `<div><small>${label}</small><b>${value}</b><span>${note}</span></div>`;
     const compare = (a,b,n,s='') => `${a.toFixed(n)}${s} vs ${b.toFixed(n)}${s}`;
-    $('hero').innerHTML = metric('Candidates',`${R.ranked} of ${R.total_protocols}`,'Snapshot protocols') + metric('Coverage',`${observed.size}/${official.size}`,'Official watchlist') + metric('Price error',compare(V.walk_forward_median_fold,V.flat_walk_forward_median_fold,2,'×'),'LOO '+compare(V.loo_median_fold,V.flat_loo_median_fold,2,'×')) + metric('Brier loss',compare(O.walk_forward_brier,O.base_walk_forward_brier,3),'LOO '+compare(O.loo_brier,O.base_loo_brier,3)) + metric('Farm',counts.FARM,`${state.mode} qualification`) + metric('Linear accrual',linear,'FARM opportunities');
+    $('hero').innerHTML = metric('Candidates',`${R.ranked} of ${R.total_protocols}`,'protocols') + metric('Coverage',`${observed.size}/${official.size}`,'watchlist') + metric('Price error',compare(V.walk_forward_median_fold,V.flat_walk_forward_median_fold,2,'×'),'LOO '+compare(V.loo_median_fold,V.flat_loo_median_fold,2,'×')) + metric('Brier loss',compare(O.walk_forward_brier,O.base_walk_forward_brier,3),'LOO '+compare(O.loo_brier,O.base_loo_brier,3)) + metric('Farm',counts.FARM,`${state.mode} qualification`) + metric('Linear accrual',linear,'FARM');
     $('viewtitle').textContent = state.tab === 'all' ? 'Protocol rankings' : 'Opportunity explorer';
     $('kept').textContent = [V,O].map((m,i)=>`${i?'odds':'value'} ${m.ladder.filter(x=>x.kept).length} of ${m.ladder.length-1}`).join(' · ')+' kept';
     $('planstats').textContent = counts.all + ' plans · ' + (counts.FARM + counts.MARGINAL) + ' positive net · ' + counts.FARM + ' earn ≥ $25/h · ' + linear + ' with linear accrual';
@@ -333,7 +334,7 @@
   function family(row) {
     const group = families.get(stem(row.slug));
     if (group.length < 2) return '';
-    return `<details><summary>Related rows (${group.length})</summary>Verify issuer · ${group.map(r => `#${r.rank} ${esc(r.slug)} · ${esc(r.group)} · ${fmtInt(r.implied_value_usd)}`).join('<br>')} · Sum ${fmtInt(group.reduce((n,r)=>n+r.implied_value_usd,0))}</details>`;
+    return `<details><summary>Related rows (${group.length})</summary>Verify · ${group.map(r => `#${r.rank} ${esc(r.slug)} · ${esc(r.group)} · ${fmtInt(r.implied_value_usd)}`).join('<br>')} · Sum ${fmtInt(group.reduce((n,r)=>n+r.implied_value_usd,0))}</details>`;
   }
   function renderTable() {
     $('theadrow').innerHTML = COLS.map(function (c) {
@@ -400,12 +401,13 @@
       var badge = r.group === 'watchlist' ? '<span class="badge">watchlist</span>' : r.group === 'off-list' ? '<span class="badge off">off-list</span>' : '';
       if (state.sel === r.slug && !pin.hidden) badge = `<span class="sub2">Selected case · value #${r.rank}</span>`;
       return '<tr data-slug="' + esc(r.slug) + '"' + (state.sel === r.slug ? ' class="sel"' : '') + '>' +
-        '<td class="num">' + r.rank + '</td>' +
+        '<td class="num">' + r.rank + (r.rank_min != null ? '<span class="sub2">' + r.rank_min + '–' + r.rank_max + '</span>' : '') + '</td>' +
         '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + family(r) + '<span class="sub2">' + (state.chain ? 'Budget assumption: ' + esc(r.budget_network) + ' · ' : '') + esc(r.category || '') + ' · ' + esc(r.chains.slice(0, 2).join(', ')) + (r.chains.length > 2 ? ' +' + (r.chains.length - 2) : '') + '</span></td>' +
         '<td class="num">' + price(r.fitted_value_usd) + '</td>' +
         '<td class="num">× ' + (r.launch_odds * 100).toFixed(1) + '%</td>' +
         '<td class="num">≈ <b>' + price(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
-        '<td class="num"><span class="verdict ' + v.verdict + '">' + v.verdict + '</span><span class="sub2">' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h</span></td></tr>';
+        '<td class="num"><span class="verdict ' + v.verdict + '">' + v.verdict + '</span><span class="sub2">' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h</span></td>' +
+        '<td class="num plan">' + planVerb(r.category) + '</td></tr>';
     }).join('');
     sizeBoard();
     $('rows').querySelectorAll('tr').forEach(function (tr) {
@@ -427,7 +429,7 @@
     var A = v.drop, C = v.gasAndFees + v.capital, H = v.hours;
     var conditional = v.drop * row.fitted_value_usd / row.implied_value_usd;
     if (!A) return '<p>No allocation at these controls.</p>';
-    return `<p>Required share of modeled allocation: ${(100*C/A).toFixed(2)}% to break even, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Without qualification, fees cost ${cash(v.gasAndFees)} and capital costs ${cash(v.capital)}. Conditional wallet payout ${cash(conditional)} before the status weight.</p>`;
+    return `<p>Break-even share: ${(100*C/A).toFixed(2)}% to break even, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Without qualification, fees cost ${cash(v.gasAndFees)} and capital costs ${cash(v.capital)}. Wallet payout ${cash(conditional)} before the status weight.</p>`;
   }
   function priceFactors(r) {
     return [Math.exp(vBeta[0]), Math.exp(vBeta[1]*Math.log(r.tvl_usd/1e8)), Math.exp(vBeta[2]*clamp((r.change_7d ?? 0)/100,-.6,1.2))];
@@ -470,6 +472,7 @@
   function netEquation(v) {
     return `${cash(v.drop)} − ${cash(v.gasAndFees)} − ${cash(v.capital)} = ${signed(v.net)}`;
   }
+  function netGridHtml(r,v){var h='<h3>Net by share × deposit</h3><table class="mini"><tr><th>Drop share</th><th>$1,000</th><th>$5,000</th><th>$25,000</th></tr>';[.05,.1,.2].forEach(function(d){h+='<tr><td>'+d*100+'%</td>';[1e3,5e3,25e3].forEach(function(t){var l=verdictFor(r,v.horizon,d,state.mode,t);h+='<td class="num"'+(d===state.drop&&t===state.ticket?' style="background:var(--mint);font-weight:700"':'')+'>'+signed(l.net)+'</td>';});h+='</tr>';});return h+'</table>';}
   function renderDetail() {
     var d = $('detail');
     var row = R.rows.find(function (r) { return r.slug === state.sel; });
@@ -495,7 +498,7 @@
       [`Day ${v.horizon}`,leg,20]
     ];
     const quote = quotes.get(quoteKey(row)) || [0,0,0,0];
-    phases.splice(1,0,['Optional trial / exit',quote[0]*v.gasEach+quote[1]+quote[2]*state.tbill/365,quote[3]]);
+    phases.splice(1,0,['Optional trial / exit quotes',quote[0]*v.gasEach+quote[1]+quote[2]*state.tbill/365,quote[3]]);
     const weights = window.EVIDENCE.status.sensitivity[row.slug];
     const source = weights ? ` Zero-age / training-age average: ${weights.map(w => w.toFixed(3)+' · '+fmtInt(Math.round(factors.reduce((a,b)=>a*b)*w))).join(' / ')}.` : '';
     const wallet = `${fmtInt(row.implied_value_usd)} × ${percent(state.drop)} assumed allocation × (${fmtInt(state.ticket)} / ${fmtInt(row.tvl_usd)} TVL)${state.mode === 'linear' ? ` × ${Math.min(84,v.horizon)}/84` : ''} ≈ ${cash(v.drop)}`;
@@ -503,7 +506,7 @@
       '<p class="meta">Snapshot · ' + esc(row.category) + ' · ' + esc(row.chains.join(', ')) + ' · TVL ' + fmtUsd(row.tvl_usd) + ' · 7d ' + (row.change_7d == null ? '—' : fmtPct(row.change_7d/100)) + ' · ' + fmtAge(row.age_days) + ' · Assumptions · ' + scenarioSummary() + '</p>' +
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic · size and growth</h3><table class="mini">' +
       breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age and category enter the status weight only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
-      peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}</section></div>
+      peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
       <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Optional trial before scaling. Enter incremental transactions, spread, interest, capital-days and minutes after verifying market, receipt and exit. Apply stores this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other incremental costs ($)'],['capital','Additional capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
     function trial() {
       return [...d.querySelectorAll('input')].map(el => Math.max(0,el.valueAsNumber || 0));

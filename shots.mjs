@@ -29,7 +29,7 @@ try {
           const r = row.getBoundingClientRect();
           if (Math.min(r.bottom,bottom) - Math.max(r.top,top) < 1) return [];
           if (r.top < top-1 || r.bottom > bottom+1) throw Error('Partial row: '+row.textContent);
-          return Number(row.cells[0].textContent);
+          return Number(row.cells[0].childNodes[0].textContent);
         });
       });
       assert.deepEqual(ranks,anchor === '.head' ? Array.from({length:15},(_,i)=>i+1) : [121,109,97,91,50,110,47,115,119,136,25,98,159,53,118,141,55,88,20,114]);
