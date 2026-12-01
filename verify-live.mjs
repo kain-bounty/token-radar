@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { boardPlan } from './lib/model.ts';
 import { checkPlan } from './verify-ledger.mjs';
 
 function parseCSV(text) {
@@ -147,9 +148,17 @@ try {
   await page.click('[data-slug="lofty"] .nm');
   assert.match(await page.locator('#decision').innerText(),/−\$5\.49\/h/);
   assert.match(await page.locator('#planstats').innerText(),/107 positive net · 26 earn ≥ \$25\/h · 0 with linear accrual/);
+  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.fill('#quote-fees','5');
+  assert.match(await page.locator('#quoted').innerText(),/\+\$45\.43 net · \+\$24\.78\/h/);
+  await page.click('#applyquote');
+  assert.match(await page.locator('#notice').innerText(),/MARGINAL.*24.78.*removed from FARM/);
+  assert.equal(await page.locator('#rows tr').count(),25);
+  assert(!(await download('csv')).includes('lofty'));
+  assert(!(JSON.parse(await download('json')).rows.some(r=>r.slug==='lofty')));
   await page.click('[data-tab="all"]');
   await page.click('[data-slug="lofty"] .nm');
-  assert.match(await page.locator('.ledger').innerText(),/27.51\/h · FARM/);
+  assert.match(await page.locator('.ledger').innerText(),/24.78\/h · MARGINAL/);
   const exported = async () => JSON.parse(await download('json')).rows.find(r=>r.slug==='lofty');
   async function checkLoftyScenario(stored,verdict,rate) {
     const csv = parseCSV(await download('csv')).find(r=>r.slug==='lofty');
@@ -163,17 +172,22 @@ try {
     sameSteps(stored.farm_steps,await page.locator('.plan li').allTextContents(),'lofty','detail');
     assert((await page.locator('.ledger').innerText()).includes(`${rate < 0 ? '−' : '+'}$${Math.abs(rate).toFixed(2)}/h · ${verdict}`));
   }
-  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').verdict,'FARM');
+  await checkLoftyScenario(disk.scenarios.lofty.fee_5,'MARGINAL',24.78);
+  assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').verdict,'MARGINAL');
   await page.click('#ticketctl [data-v="25000"]');
   assert.equal((await exported()).net_per_hour_usd,147.35);
   await page.click('#ticketctl [data-v="5000"]');
-  assert.equal((await exported()).net_per_hour_usd,27.51);
+  assert.equal((await exported()).net_per_hour_usd,24.78);
   await page.click('#modectl [data-v="linear"]');
   assert.match(await page.locator('#tabs').innerText(),/Farm 0\s*Marginal 49\s*Skip 162/);
   await checkLoftyScenario(disk.scenarios.lofty.linear,'SKIP',-5.49);
   assert.equal(parseCSV(await download('csv')).find(r=>r.slug==='lofty').net_per_hour_usd,'-5.49');
   await page.click('#modectl [data-v="full"]');
-  assert.equal((await exported()).net_per_hour_usd,27.51);
+  assert.equal((await exported()).net_per_hour_usd,24.78);
+  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.fill('#quote-minutes','10');
+  await page.click('#applyquote');
+  await checkLoftyScenario(boardPlan(baseline.get('lofty'),'full',[0,5,0,10]),'MARGINAL',22.71);
   await page.click('#reset');
   await page.click('#modectl [data-v="linear"]');
   await page.click('#modectl [data-v="full"]');
@@ -184,6 +198,6 @@ try {
     assert(text.includes('Zero-age / training-age average'));
     assert(text.includes(r.age_days==null ? 'substituted 0 days' : 'substituted 0%'));
   }
-  console.log('Aera, nine missing inputs, 26/81/104 → 0/49/162, Lofty $27.51/h FARM, filtered CSV/JSON passed');
+  console.log('Aera, nine missing inputs, 26/81/104 → 0/49/162, Lofty $5 → MARGINAL $24.78/h, filtered CSV/JSON and quote isolation passed');
   console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');
 } finally { await browser.close(); }

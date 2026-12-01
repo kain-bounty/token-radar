@@ -219,6 +219,8 @@
       check(coefOk(vBeta,[V.intercept,V.slope_ln_tvl,V.coef_growth]) && coefOk(oBeta,[O.intercept,...O.terms_kept.map(t=>O[oddsFields[t]])]), 'value & odds coefficients')
     ];
     $('checks').innerHTML = checks.filter((c,i) => ![1,7].includes(i) || c.includes('class="down"')).join(' · ');
+    const coefficients = (names,beta) => names.map((name,i) => `${name} ${beta[i].toFixed(4)}`).join(' · ');
+    $('audit').innerHTML = checks[1] + ' · ' + checks[7] + '<br>Value · ' + coefficients(['intercept','log TVL','growth'],vBeta) + '<br>Odds · ' + coefficients(['intercept',...O.terms_kept],oBeta);
   }
   function ladderRows(ladder, fmt, cvLabel, signs) {
     var out = '<tr><th>Term, added in order</th><th>' + cvLabel + '</th><th>Newer</th><th>Decision</th>' + (signs ? '<th title="Sign agreement in 100 fixed-model bootstrap refits">Sign holds</th>' : '') + '</tr>';
@@ -244,7 +246,7 @@
     $('oddsladder').innerHTML = ladderRows(O.ladder, function (x) { return x.toFixed(3); }, O.ladder_cv + ' CV',checksum==='f7eea8f8' ? [null,87,100,100,100,100] : null);
     const status = window.EVIDENCE.status;
     const pairText = xs => xs.map(x => x.toFixed(5)).join(' / ');
-    $('oddsfit').textContent = '5 / 7 terms (+ chains, Base), Brier: ' + ['ten','recent','category','primaryChain'].map(k => k+' '+pairText([status[k].five,status[k].seven])).join(' · ') + `. Nested / fixed 5 ${pairText([status.nested,status.fixed])}. Top 10: ${status.topSeven.filter(s=>!status.topFive.includes(s)).join(', ')} enter; ${status.topFive.filter(s=>!status.topSeven.includes(s)).join(', ')} leave. FARM flips: ${status.farmFlips.join(', ')}.`;
+    $('oddsfit').textContent = '5 / 7 terms (+ chains, Base), Brier: ' + ['ten','recent','category','primaryChain'].map(k => k+' '+pairText([status[k].five,status[k].seven])).join(' · ') + `. Nested / fixed 5 ${pairText([status.nested,status.fixed])}. Top 10: ${status.topSeven.filter(s=>!status.topFive.includes(s)).join(', ')} enter; ${status.topFive.filter(s=>!status.topSeven.includes(s)).join(', ')} leave. FARM flips: ${status.farmFlips.join(', ')}. Masked date: ` + ['ten-fold','newer 135','undated 71'].map((k,i) => k+' '+pairText(status.masked[i])).join(' · ');
     var rt = '<tr><th>Share of real caps</th><th>Full fit</th><th>Newer cohort · older calibration</th></tr>';
     const hits = share => Math.round(share * V.n_walk_forward) + '/' + V.n_walk_forward + ' (' + (100 * share).toFixed(1) + '%)';
     rt += '<tr><td>inside P25–P75, stated 50%</td><td class="num">' + Math.round(V.coverage_p25_p75_full * 100) + '%</td><td class="num">' + hits(V.coverage_p25_p75_wf) + '</td></tr>';
@@ -486,12 +488,14 @@
     const steps = plan.map(text => '<li>' + esc(text) + '</li>').join('');
     const peers = R.refit_traded.slice().sort((a,b) => Math.abs(Math.log(a.tvl/row.tvl_usd)) - Math.abs(Math.log(b.tvl/row.tvl_usd))).slice(0,3);
     const leg = v.gasEach + .001 * state.ticket;
+    const quote = quotes.get(quoteKey(row)) || [0,0,0,0];
     const phases = [
       ['Before funding',0,35],
       ['Entry',5*v.gasEach + leg,35],
       [`Weekly ×${v.weeks}`,v.weeks*v.gasEach,10*v.weeks],
       [`Day ${v.horizon}`,leg,20]
     ];
+    if (quote.some(Boolean)) phases.splice(1,0,['Optional trial / exit quotes',quote[0]*v.gasEach+quote[1]+quote[2]*state.tbill/365,quote[3]]);
     const weights = window.EVIDENCE.status.sensitivity[row.slug];
     const source = weights ? ` Zero-age / training-age average: ${weights.map(w => w.toFixed(3)+' · '+fmtInt(Math.round(factors.reduce((a,b)=>a*b)*w))).join(' / ')}.` : '';
     const wallet = `${fmtInt(row.implied_value_usd)} × ${percent(state.drop)} assumed allocation × (${fmtInt(state.ticket)} / ${fmtInt(row.tvl_usd)} TVL)${state.mode === 'linear' ? ` × ${Math.min(84,v.horizon)}/84` : ''} ≈ ${cash(v.drop)}`;
@@ -500,7 +504,24 @@
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic · size and growth</h3><table class="mini">' +
       breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age and category enter the status weight only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
-      <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
+      <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Optional trial before scaling. Enter incremental transactions, spread, interest, capital-days and minutes after verifying market, receipt and exit. Apply stores this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other incremental costs ($)'],['capital','Additional capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
+    function trial() {
+      return [...d.querySelectorAll('input')].map(el => Math.max(0,el.valueAsNumber || 0));
+    }
+    function preview() {
+      const cost = trial();
+      const at = ticket => farmLedger(row.implied_value_usd,row.tvl_usd,row.chains,ticket,v.horizon,state.drop,state.tbill,state.mode,cost);
+      const result = at(state.ticket), fixed = at(0), slope = (result.net-fixed.net)/state.ticket;
+      $('quoted').textContent = `${signed(result.net)} net · ${signed(result.perHour)}/h. Minimum ticket for $25/h at these unit costs: ${slope > 0 ? fmtInt(Math.ceil((25*result.hours-fixed.net)/slope)) : 'unreachable'}. Requote at size.`;
+    }
+    d.querySelectorAll('input').forEach(el => el.oninput = preview);
+    preview();
+    $('applyquote').onclick = () => {
+      quotes.set(quoteKey(row),trial());
+      const revised = verdictFor(row);
+      const message = `${row.name} · ${revised.verdict} · ${signed(revised.perHour)}/h` + (v.verdict === 'FARM' && revised.verdict !== 'FARM' ? ' · removed from FARM (below $25/h)' : '');
+      renderAll(); $('notice').textContent = message;
+    };
     d.hidden = false;
     $('detailclose').addEventListener('click', function () { const selected = state.sel; state.sel = null; renderTable(); document.querySelector(`tr[data-slug="${CSS.escape(selected)}"] .nm`).focus(); });
 
