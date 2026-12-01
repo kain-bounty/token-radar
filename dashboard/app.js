@@ -239,7 +239,7 @@
     $('comparison').innerHTML = cohort(`${fitted.n} fitted peers`, `${older} → ${newer}`) + score('Ridge 16 + Base',...fitted.ridge) + score('Deployed blend',blend.loo,blend.walk_forward) + cohort(`${dated.n} dated · trim training only`,`${dated.cut} → ${dated.n-dated.cut}`) + score('Ridge 16 + Base',...dated.ridge) + score('Deployed blend',V.dated_loo_fold,V.dated_wf_fold);
     const pair = (label,loo,wf) => `<tr><td>${label}</td><td>×${loo.toFixed(2)}</td><td>×${wf.toFixed(2)}</td></tr>`;
     $('prices').innerHTML = cohort(`${fitted.n} peers`,`${older} → ${newer}`) + pair('Flat',V.flat_loo_median_fold,V.flat_walk_forward_median_fold) + pair('Deployed blend',blend.loo,blend.walk_forward);
-    $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · tail miss ×${dated.tail.toFixed(2)}. Range: ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
+    $('bands').textContent = `${dated.n} dated · newer ${dated.n-dated.cut}: ridge ×${dated.ridge[1].toFixed(3)} vs deployed ×${V.dated_wf_fold.toFixed(3)} · 80% band ${dated.hits}/${dated.n-dated.cut} · tail miss ×${dated.tail.toFixed(2)}. Range (128 priced): ${Math.round(V.coverage_p25_p75_full*100)}% / ${Math.round(V.coverage_p10_p90_full*100)}% (stated 50% / 80%).`;
     $('calibration').textContent = `Same-sample comparison. 95-peer replay, trim training only. Five outer folds: nested ×${dated.nested.toFixed(3)}, blend ×${dated.fixed.toFixed(3)}. Ridge ${dated.choices.filter(Boolean).length}/5.`;
     $('probability').textContent = 'Odds record (447 dated): 0–1 yr 128 · 34%; 1–2 yr 141 · 43%; 2–3 yr 78 · 63%; 3+ yr 100 · 88%. Future issuance unobserved.';
     $('valueladder').innerHTML = ladderRows(V.ladder, function (x) { return '×' + x.toFixed(2); }, 'Leave-one-out');
@@ -362,7 +362,8 @@
     $('validation').hidden = !pin.hidden;
     var si = selected ? rows.findIndex(r => r.slug === selected.slug) : -1;
     var disp = rows, gapN = 0;
-    if (!pin.hidden && si > 9) { gapN = si - 10; disp = rows.slice(0,10).concat([null], rows.slice(si)); }
+    if (!pin.hidden && si > 10) { gapN = si - 10; disp = rows.slice(0,10).concat([null], rows.slice(si)); }
+    const range = gapN ? '1–10 · ' + (si+1) + '–' + rows.length : '1–' + rows.length;
     if (!pin.hidden) {
       const price = (days, share) => verdictFor(selected,days,share);
       const active = verdictFor(selected);
@@ -373,8 +374,7 @@
       const simulate = (q,days,fee,mode) => farmLedger(selected.implied_value_usd,selected.tvl_usd,selected.chains,state.ticket,days,state.drop*q,state.tbill,mode,[quote[0],quote[1]+fee,quote[2],quote[3]]);
       const line = (label,value) => `<tr><td>${label}</td><td>${value}</td></tr>`;
       const top = rows.slice().sort((a,b)=>verdictFor(b).perHour-verdictFor(a).perHour).slice(0,5);
-      const range = si > 9 ? '1–10 · ' + (si+1) + '–' + rows.length : '1–' + rows.length;
-      pin.innerHTML = `<h2>Selected case · value #${selected.rank}</h2><h3>${esc(selected.name)} · ${active.verdict}</h3><div class="case-gain">${active.horizon} days · allocation − fees − capital cost<strong>${netEquation(active)} · ${signed(active.perHour)}/h</strong>${margin}</div><p>${esc(stepsFor(selected)[0].split(' Cost: ')[0])}</p><p>${esc(stepsFor(selected)[4].split(' Cost: ')[0])}</p><a href="#detail">Execution budget</a><h2>How fragile is the opportunity?</h2><table class="ladder">${line('As modeled',rate(active))}${line('Additional $5 exit quote',rate(simulate(1,active.horizon,5,state.mode)))}${line('Linear accrual · '+active.horizon+'/84 days',rate(linear))}${line('Half allocation',rate(price(active.horizon,state.drop/2)))}${line('84 days',rate(price(84,state.drop)))}</table>${selected.slug==='lofty'?'<p>Phase 2 joint refits · FARM in 256/500</p>':''}<form id="matrix"><h2>Return robustness</h2><label>Qualification (%) <input name="share" type="number" value="100" min="0" max="100" required></label><label>Holding days <input name="days" type="number" value="${active.horizon}" min="1" required></label><label>Extra fees ($) <input name="fee" type="number" value="0" min="0" step="any" required></label><label><input name="linear" type="checkbox" ${state.mode==='linear'?'checked':''}> Linear accrual</label><button type="reset">Reset case</button><output aria-live="polite"></output></form><h2>Sorted by net / hour · ${range}</h2><table class="ladder">${top.map(r=>line(esc(r.name),signed(verdictFor(r).perHour)+'/h')).join('')}</table><h2>Conditional cap · model selection</h2>${checksum==='f7eea8f8'?'<p>Coefficient sign held in 100 refits · size 100% · growth 83%</p>':''}<table class="ladder">${$('valueladder').innerHTML}</table>`;
+      pin.innerHTML = `<h2>Selected case · value #${selected.rank}</h2><h3>${esc(selected.name)} · ${active.verdict}</h3><div class="case-gain">${active.horizon} days · allocation − fees − capital cost<strong>${netEquation(active)} · ${signed(active.perHour)}/h</strong>${margin}</div><p>${esc(stepsFor(selected)[0].split(' Cost: ')[0])}</p><p>${esc(stepsFor(selected)[4].split(' Cost: ')[0])}</p><a href="#detail">Execution budget</a><h2>How fragile is the opportunity?</h2><table class="ladder">${line('As modeled',rate(active))}${line('Additional $5 exit quote',rate(simulate(1,active.horizon,5,state.mode)))}${line('Linear accrual · '+active.horizon+'/84 days',rate(linear))}${line('Half allocation',rate(price(active.horizon,state.drop/2)))}${line('84 days',rate(price(84,state.drop)))}</table>${selected.slug==='lofty'?'<p>Phase 2 joint refits · FARM in 256/500</p>':''}<form id="matrix"><h2>Return robustness</h2><label>Qualification (%) <input name="share" type="number" value="100" min="0" max="100" required></label><label>Holding days <input name="days" type="number" value="${active.horizon}" min="1" required></label><label>Extra fees ($) <input name="fee" type="number" value="0" min="0" step="any" required></label><label><input name="linear" type="checkbox" ${state.mode==='linear'?'checked':''}> Linear accrual</label><button type="reset">Reset case</button><output aria-live="polite"></output></form><h2>Top 5 by net / hour</h2><table class="ladder">${top.map(r=>line(esc(r.name),signed(verdictFor(r).perHour)+'/h')).join('')}</table><h2>Conditional cap · model selection</h2>${checksum==='f7eea8f8'?'<p>Coefficient sign held in 100 refits · size 100% · growth 83%</p>':''}<table class="ladder">${$('valueladder').innerHTML}</table>`;
       const form = $('matrix'), fields = form.elements;
       function update() {
         const result = simulate(fields.share.valueAsNumber/100,fields.days.valueAsNumber,fields.fee.valueAsNumber,fields.linear.checked?'linear':'full');
@@ -395,20 +395,19 @@
     renderDetail();
     var fTvl = rows.reduce(function (s, r) { return s + r.tvl_usd; }, 0);
     var fImp = rows.reduce(function (s, r) { return s + r.implied_value_usd; }, 0);
-    $('count').textContent = rows.length + ' of ' + R.rows.length + ' rows · ' + fmtUsd(fTvl) + ' TVL · ' + fmtUsd(fImp) + ' sum';
+    $('count').textContent = rows.length + ' of ' + R.rows.length + ' rows · ' + fmtUsd(fTvl) + ' TVL · ' + fmtUsd(fImp) + ' sum of row estimates' + (gapN ? ' · Showing ' + range : '');
     $('rows').innerHTML = disp.map(function (r) {
       if (!r) return '<tr class="gap"><td colspan="8">⋮ ' + gapN + ' collapsed</td></tr>';
       var v = verdictFor(r);
-      const price = x => r.rank === 1 ? '$' + (x/1e6).toFixed(3) + 'M' : fmtUsd(x);
       var badge = r.group === 'watchlist' ? '<span class="badge">watchlist</span>' : r.group === 'off-list' ? '<span class="badge off">off-list</span>' : '';
       if (state.sel === r.slug && !pin.hidden) badge = `<span class="sub2">Selected case · value #${r.rank}</span>`;
       return '<tr data-slug="' + esc(r.slug) + '"' + (state.sel === r.slug ? ' class="sel"' : '') + '>' +
         '<td class="num">' + r.rank + (r.rank_min != null ? '<span class="sub2">' + r.rank_min + '–' + r.rank_max + '</span>' : '') + '</td>' +
         '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + family(r) + '<span class="sub2">' + (state.chain ? 'Budget assumption: ' + esc(r.budget_network) + ' · ' : '') + esc(r.category || '') + ' · ' + fmtUsd(r.tvl_usd) + ' · ' + (r.age_days == null ? 'age ?' : fmtAge(r.age_days)) + '</span></td>' +
         '<td class="num">' + (r.change_7d==null?'—':fmtPct(r.change_7d/100)) + '</td>' +
-        '<td class="num">' + price(r.fitted_value_usd) + '</td>' +
+        '<td class="num">' + fmtUsd(r.fitted_value_usd) + '</td>' +
         '<td class="num">× ' + (r.launch_odds * 100).toFixed(1) + '%</td>' +
-        '<td class="num">≈ <b>' + price(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
+        '<td class="num">≈ <b>' + fmtUsd(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
         '<td class="num"><span class="verdict ' + v.verdict + '">' + v.verdict + '</span><span class="sub2">' + signed(v.net) + ' net · ' + signed(v.perHour) + '/h</span></td>' +
         '<td class="num plan">' + planVerb(r.category) + '</td></tr>';
     }).join('');
@@ -425,14 +424,14 @@
     const last = table.rows[Math.min(table.rows.length-1,start+($('decision').hidden ? 14 : 19))];
     const shift = last?.rowIndex ? table.rows[start].offsetTop-table.rows[1].offsetTop : 0;
     wrap.style.maxHeight = last?.rowIndex ? Math.ceil(last.offsetTop + last.offsetHeight - shift + 2) + 'px' : '';
-    if (start>1) wrap.scrollTop = shift;
+    if (table.querySelector('tr.gap')) wrap.scrollTop = 0; else if (start>1) wrap.scrollTop = shift;
   }
   window.addEventListener('resize', sizeBoard);
   function breakEvenHtml(row, v) {
     var A = v.drop, C = v.gasAndFees + v.capital, H = v.hours;
     var conditional = v.drop * row.fitted_value_usd / row.implied_value_usd;
     if (!A) return '<p>No allocation at these controls.</p>';
-    return `<p>Break-even share: ${(100*C/A).toFixed(2)}% to break even, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Without qualification, fees cost ${cash(v.gasAndFees)} and capital costs ${cash(v.capital)}. Wallet payout ${cash(conditional)} before the status weight.</p>`;
+    return `<p>Break-even share: ${(100*C/A).toFixed(2)}% to break even, ${(100*(C+25*H)/A).toFixed(2)}% for FARM. Unqualified: fees ${cash(v.gasAndFees)}, capital ${cash(v.capital)}. Payout ${cash(conditional)} before status weight.</p>`;
   }
   function priceFactors(r) {
     return [Math.exp(vBeta[0]), Math.exp(vBeta[1]*Math.log(r.tvl_usd/1e8)), Math.exp(vBeta[2]*clamp((r.change_7d ?? 0)/100,-.6,1.2))];
@@ -469,7 +468,7 @@
     sc.forEach(function (s) {
       html += '<tr><td>' + esc(s.label) + '</td><td class="num">' + fmtUsd(s.implied) + '</td><td class="num">' + s.horizon + 'd</td><td class="num">' + signed(s.net) + '</td><td class="num">' + signed(s.perHour) + '</td><td><span class="verdict ' + s.verdict + '">' + s.verdict + '</span></td><td>' + esc(s.state) + '</td></tr>';
     });
-    html += '</table><p class="fitline">Lower TVL lifts the wallet share, but the drawdown rule triggers an exit review.</p>';
+    html += '</table><p class="fitline">Lower TVL lifts wallet share; drawdown triggers exit review.</p>';
     return html;
   }
   function netEquation(v) {
@@ -510,7 +509,7 @@
       family(row) + '<div class="detailgrid"><section><h3>Price arithmetic · size and growth</h3><table class="mini">' +
       breakdown.map(b => '<tr><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('') + '</table><p>Growth input ' + (row.change_7d ?? 0).toFixed(4) + '%'+(row.change_7d == null ? ' (missing growth · substituted 0%)' : '')+'. Age and category enter the status weight only. ' + (row.age_days == null ? 'Missing age · substituted 0 days.' : '') + source + '</p><h3>Priced peers nearest in log TVL</h3><table class="mini"><tr><th>Peer</th><th>TVL</th><th>Traded cap</th><th>Actual / LOO cap</th></tr>' +
       peers.map(p => '<tr><td>'+esc(p.name)+'</td><td>'+fmtUsd(p.tvl)+'</td><td>'+fmtUsd(p.mcap)+'</td><td>×'+p.loo_ratio.toFixed(2)+'</td></tr>').join('') + `</table></section><section><h3>From protocol to wallet</h3><p id="wallet">${wallet}</p><div class="ledger"><small>Wallet allocation − fees − capital cost</small><strong class="${v.net<0?'loss':''}">${netEquation(v)}</strong><b>${signed(v.perHour)}/h · ${v.verdict}</b></div>${breakEvenHtml(row,v)}${netGridHtml(row, v)}</section></div>
-      <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Enter extra costs after verifying market, receipt and exit. Applies to this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other costs ($)'],['capital','Capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
+      <h3>Execution budget · ${v.txCount} transactions · ${Math.round(v.hours*60)} minutes</h3><table class="mini" id="phases"><tr><th>When</th><th>Cash cost</th><th>Minutes</th></tr>${phases.map(([when,cost,time]) => `<tr><td>${when}</td><td>${cash(cost)}</td><td>${time}</td></tr>`).join('')}</table><p>FARM cost headroom ${signed(v.net-25*v.hours)} = net − $25 × hours. Linear accrual at ${Math.min(v.horizon,84)}/84 pays ${signed(verdictFor(row,v.horizon,state.drop,'linear').perHour)}/h.</p><details><summary>Apply trial and exit quotes</summary><p>Enter extra costs after verifying market, receipt and exit. Applies to this row and scenario only.</p>${[['tx','Extra transactions'],['fees','Other costs ($)'],['capital','Extra capital × days ($-days)'],['minutes','Extra minutes']].map(([id,label],i) => `<label>${label} <input type="number" id="quote-${id}" min="0" step="any" value="${quote[i]}"></label>`).join(' ')}<button id="applyquote">Apply to this scenario</button><p id="quoted"></p></details><details open><summary>Execution steps and budget</summary><ol class="plan">${steps}</ol></details><details><summary>Stress tests and break-even allocation</summary>${sensitivityHtml(row)}</details>`;
     function trial() {
       return [...d.querySelectorAll('input')].map(el => Math.max(0,el.valueAsNumber || 0));
     }
@@ -518,7 +517,7 @@
       const cost = trial();
       const at = ticket => farmLedger(row.implied_value_usd,row.tvl_usd,row.chains,ticket,v.horizon,state.drop,state.tbill,state.mode,cost);
       const result = at(state.ticket), fixed = at(0), slope = (result.net-fixed.net)/state.ticket;
-      $('quoted').textContent = `${signed(result.net)} net · ${signed(result.perHour)}/h. Min ticket for $25/h: ${slope > 0 ? fmtInt(Math.ceil((25*result.hours-fixed.net)/slope)) : 'unreachable'}.`;
+      $('quoted').textContent = `${signed(result.net)} net · ${signed(result.perHour)}/h. Min ticket for $25/h at these costs: ${slope > 0 ? fmtInt(Math.ceil((25*result.hours-fixed.net)/slope)) : 'unreachable'}. Requote at size.`;
     }
     d.querySelectorAll('input').forEach(el => el.oninput = preview);
     preview();
