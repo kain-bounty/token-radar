@@ -402,7 +402,7 @@
       if (state.sel === r.slug && !pin.hidden) badge = `<span class="sub2">Selected case · value #${r.rank}</span>`;
       return '<tr data-slug="' + esc(r.slug) + '"' + (state.sel === r.slug ? ' class="sel"' : '') + '>' +
         '<td class="num">' + r.rank + (r.rank_min != null ? '<span class="sub2">' + r.rank_min + '–' + r.rank_max + '</span>' : '') + '</td>' +
-        '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + family(r) + '<span class="sub2">' + (state.chain ? 'Budget assumption: ' + esc(r.budget_network) + ' · ' : '') + esc(r.category || '') + ' · ' + esc(r.chains.slice(0, 2).join(', ')) + (r.chains.length > 2 ? ' +' + (r.chains.length - 2) : '') + '</span></td>' +
+        '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + family(r) + '<span class="sub2">' + (state.chain ? 'Budget assumption: ' + esc(r.budget_network) + ' · ' : '') + esc(r.category || '') + ' · ' + fmtUsd(r.tvl_usd) + ' · ' + (r.age_days == null ? 'age ?' : fmtAge(r.age_days)) + '</span></td>' +
         '<td class="num">' + price(r.fitted_value_usd) + '</td>' +
         '<td class="num">× ' + (r.launch_odds * 100).toFixed(1) + '%</td>' +
         '<td class="num">≈ <b>' + price(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
