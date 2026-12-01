@@ -259,6 +259,7 @@
   var COLS = [
     { key: 'rank', label: '# · Range', sort: function (a, b) { return a.rank - b.rank; } },
     { key: 'name', label: 'Protocol', sort: function (a, b) { return a.name.localeCompare(b.name); } },
+    { key: 'growth', label: '7d', sort: (a,b) => (a.change_7d||0)-(b.change_7d||0) },
     { key: 'fitted', label: 'Conditional cap', sort: (a,b) => a.fitted_value_usd - b.fitted_value_usd },
     { key: 'odds', label: 'Peer status probability', sort: (a,b) => a.launch_odds - b.launch_odds },
     { key: 'implied', label: 'Implied value · P25–P75', sort: function (a, b) { return a.implied_value_usd - b.implied_value_usd; } },
@@ -396,7 +397,7 @@
     var fImp = rows.reduce(function (s, r) { return s + r.implied_value_usd; }, 0);
     $('count').textContent = rows.length + ' of ' + R.rows.length + ' rows · ' + fmtUsd(fTvl) + ' TVL · ' + fmtUsd(fImp) + ' sum';
     $('rows').innerHTML = disp.map(function (r) {
-      if (!r) return '<tr class="gap"><td colspan="7">⋮ ' + gapN + ' collapsed</td></tr>';
+      if (!r) return '<tr class="gap"><td colspan="8">⋮ ' + gapN + ' collapsed</td></tr>';
       var v = verdictFor(r);
       const price = x => r.rank === 1 ? '$' + (x/1e6).toFixed(3) + 'M' : fmtUsd(x);
       var badge = r.group === 'watchlist' ? '<span class="badge">watchlist</span>' : r.group === 'off-list' ? '<span class="badge off">off-list</span>' : '';
@@ -404,6 +405,7 @@
       return '<tr data-slug="' + esc(r.slug) + '"' + (state.sel === r.slug ? ' class="sel"' : '') + '>' +
         '<td class="num">' + r.rank + (r.rank_min != null ? '<span class="sub2">' + r.rank_min + '–' + r.rank_max + '</span>' : '') + '</td>' +
         '<td><button type="button" class="nm">' + esc(r.name) + '</button>' + badge + family(r) + '<span class="sub2">' + (state.chain ? 'Budget assumption: ' + esc(r.budget_network) + ' · ' : '') + esc(r.category || '') + ' · ' + fmtUsd(r.tvl_usd) + ' · ' + (r.age_days == null ? 'age ?' : fmtAge(r.age_days)) + '</span></td>' +
+        '<td class="num">' + (r.change_7d==null?'—':fmtPct(r.change_7d/100)) + '</td>' +
         '<td class="num">' + price(r.fitted_value_usd) + '</td>' +
         '<td class="num">× ' + (r.launch_odds * 100).toFixed(1) + '%</td>' +
         '<td class="num">≈ <b>' + price(r.implied_value_usd) + '</b><span class="sub2">' + fmtUsd(r.implied_p25_usd) + '–' + fmtUsd(r.implied_p75_usd) + '</span></td>' +
@@ -457,9 +459,9 @@
     var altTicket = state.ticket === 25000 ? 1000 : 25000;
     var sc = [
       scenario('As-is', null, null, null),
-      scenario('Qualification share halved (q = 50%)', null, null, state.drop * 0.5),
+      scenario('Qualification halved (q=50%)', null, null, state.drop * 0.5),
       scenario('TVL −30%', Object.assign({}, row, { tvl_usd: row.tvl_usd * 0.7 }), null, null),
-      scenario('7-day growth +20 pts', Object.assign({}, row, { change_7d: (row.change_7d == null ? 0 : row.change_7d) + 20 }), null, null),
+      scenario('Growth +20 pts', Object.assign({}, row, { change_7d: (row.change_7d == null ? 0 : row.change_7d) + 20 }), null, null),
       scenario('Ticket ' + fmtInt(altTicket), null, altTicket, null),
     ];
     if (horizonFor(row) !== 84) sc.push(scenario('Horizon fixed at 84 days', null, null, null, 84));
@@ -482,11 +484,11 @@
     const factors = priceFactors(row);
     const millions = x => '$' + (x/1e6).toFixed(3) + 'M';
     var breakdown = [
-      ['Base × TVL factor × 7d growth factor', `${millions(factors[0])} × ${factors[1].toFixed(5)} × ${factors[2].toFixed(5)}`],
-      ['Conditional market cap', fmtInt(row.fitted_value_usd)],
-      ['× Snapshot-day peer odds', (row.launch_odds * 100).toFixed(4) + '%'],
-      ['Implied value = fitted × odds', '<b>' + fmtInt(row.implied_value_usd) + '</b>'],
-      ['Implied range, P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
+      ['Base × TVL × growth', `${millions(factors[0])} × ${factors[1].toFixed(5)} × ${factors[2].toFixed(5)}`],
+      ['Conditional cap', fmtInt(row.fitted_value_usd)],
+      ['× Peer odds', (row.launch_odds * 100).toFixed(4) + '%'],
+      ['Implied = fitted × odds', '<b>' + fmtInt(row.implied_value_usd) + '</b>'],
+      ['Implied P25–P75', fmtUsd(row.implied_p25_usd) + ' – ' + fmtUsd(row.implied_p75_usd)],
     ];
     const plan = stepsFor(row);
     const steps = plan.map(text => '<li>' + esc(text) + '</li>').join('');
