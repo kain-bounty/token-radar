@@ -16,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildBoard, dataScript, parseSnapshot } from './lib/model.ts';
+import { buildEvidence } from './lib/evidence.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -52,6 +53,7 @@ if (issues.length) {
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows })}\n`);
 writeFileSync(join(out, 'data.js'), dataScript(data));
+writeFileSync(join(out, 'evidence.js'), `window.EVIDENCE = ${JSON.stringify(buildEvidence(snapshot,data))};\n`);
 
 /** Copy one directory's regular files into `to`, skipping names that start with a dot. */
 function copyFiles(from: string, to: string): string[] {

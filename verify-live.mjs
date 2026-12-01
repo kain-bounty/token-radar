@@ -97,5 +97,31 @@ try {
   await page.fill('#q', '');
   await page.locator('tr[data-slug="lightning-network"] .nm').press('Enter');
   assert.match(await page.locator('#detail').innerText(),/listing date unavailable/);
+  await page.fill('#q','aera');
+  await page.click('[data-slug="aera-v3"] .nm');
+  const family = await page.locator('#detail').innerText();
+  for (const label of ['#49 aera-v3','#76 aera-v2','$9,490,367']) assert(family.includes(label));
+  const evidence = page.locator('details').filter({has:page.locator('#peerquery')});
+  await evidence.locator('summary').click();
+  for (const [name,reason] of [['Across','Price training peer'],['Binance staked ETH','Out · liquid staking']]) {
+    await page.fill('#peerquery',name);
+    assert((await page.locator('#peerresults').innerText()).includes(reason));
+  }
+  await evidence.locator('summary').click();
+  assert.equal(await page.inputValue('#q'),'aera');
+  assert.equal(await page.locator('#rows tr').count(),2);
+  assert.equal(await page.locator('#detail').innerText(),family);
+  await page.fill('#q','Defi Saver Asset Management');
+  await page.click('#rows .nm');
+  assert.match(await page.locator('#detail').innerText(),/Missing age · substituted 0 days/);
+  await page.click('#reset');
+  await page.click('[data-tab="FARM"]');
+  await page.click('[data-slug="lofty"] .nm');
+  assert.match(await page.locator('#decision').innerText(),/−\$5\.64\/h/);
+  assert.match(await page.locator('#planstats').innerText(),/94 positive net · 30 earn ≥ \$25\/h · 0 with linear accrual/);
+  await page.getByText('Apply trial and exit quotes',{exact:true}).click();
+  await page.fill('#quote-fees','5');
+  assert.match(await page.locator('#quoted').innerText(),/\+\$43\.79 net · \+\$23\.89\/h/);
+  console.log('Evidence search, filter return, version pair, zero-age flag, linear accrual and quote ledger passed');
   console.log('5 scenarios × 211 live plans and CSV/JSON rows passed; keyboard, Reset and missing age passed');
 } finally { await browser.close(); }

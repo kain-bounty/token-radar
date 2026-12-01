@@ -264,13 +264,13 @@ export function mulberry32(seed: number): () => number {
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
-const median = (xs: number[]): number => {
+export const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-const quantile = (xs: number[], q: number): number => {
+export const quantile = (xs: number[], q: number): number => {
   const s = [...xs].sort((a, b) => a - b);
   if (!s.length) return 0;
   const i = (s.length - 1) * q;
@@ -298,7 +298,7 @@ function solve(A: number[][], b: number[]): number[] {
 }
 
 /** Ordinary least squares on a design matrix (rows) and response. Returns beta. */
-function ols(X: number[][], y: number[]): number[] {
+export function ols(X: number[][], y: number[], ridge = 0): number[] {
   const p = X[0].length;
   const XtX: number[][] = Array.from({ length: p }, () => new Array(p).fill(0));
   const Xty: number[] = new Array(p).fill(0);
@@ -308,6 +308,7 @@ function ols(X: number[][], y: number[]): number[] {
       for (let b = 0; b < p; b++) XtX[a][b] += X[i][a] * X[i][b];
     }
   }
+  for (let a = 1; a < p; a++) XtX[a][a] += ridge;
   return solve(XtX, Xty);
 }
 
